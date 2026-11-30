@@ -18,9 +18,21 @@ use crate::math::{v3, M4, V3};
 use crate::scene::{Alpha, Image, Material, Primitive, Sampler, Scene, TexRef};
 use raylib_sys as ffi;
 use std::ffi::CString;
+use std::sync::mpsc::{channel, Receiver, Sender};
 
 pub const MAX_BONES: usize = 100;
 const SHADOW_SIZE: i32 = 256;
+const FLOOR_TRIANGLES: usize = 2;
+/// Leave 2,999 triangles of the frame budget for the 2D interface.
+const MAX_STAGE_TRIANGLES: usize = 37_000;
+pub const MAX_MODEL_TRIANGLES: usize = MAX_STAGE_TRIANGLES - FLOOR_TRIANGLES;
+/// Mali-G31 spends rasterizer time on every triangle, however small, so the
+/// handheld draws simpler copies of dense models.
+pub const HANDHELD_TRIANGLES: usize = 10_000;
+
+fn fits_shadow(surface: usize, shadow: usize) -> bool {
+    surface + shadow <= MAX_MODEL_TRIANGLES
+}
 
 const LOC_POSITION: u32 = 0;
 const LOC_TEXCOORD: u32 = 1;
@@ -140,6 +152,7 @@ uniform float mode;
 
 vec3 lin(vec3 c) { return c * c * (c * 0.305306 + 0.682171) + c * 0.012523; }
 
+#ifndef HANDHELD
 vec3 shade(vec3 N, vec3 V, vec3 L, vec3 light, vec3 diffuse, vec3 f0, float a) {
     float NoL = max(dot(N, L), 0.0);
     if (NoL <= 0.0) return vec3(0.0);
@@ -164,15 +177,23 @@ vec3 studio(vec3 r, float rough) {
     c += rimColor * pow(max(dot(r, rimDir), 0.0), spread) * (1.0 - rough) * 0.8;
     return c;
 }
+#endif
 
 void main() {
     vec4 base = baseColor;
     vec4 tex = texture2D(texBase, vUV);
     base *= vec4(lin(tex.rgb), tex.a);
     if (mode < 1.5) base *= vColor;
+#if !defined(HANDHELD) || defined(ALPHA_MASK)
     if (base.a < flags.y) discard;
+#endif
     vec3 N = normalize(vNormal);
     if (!gl_FrontFacing) N = -N;
+    if (mode > 2.5) {
+        FRAG = vec4(N * 0.5 + 0.5, 1.0);
+        return;
+    }
+#ifndef HANDHELD
     vec3 V = normalize(camPos - vPos);
     if (flags.x > 0.5 && mode < 0.5) {
         vec3 dp1 = dFdx(vPos);
@@ -191,6 +212,7 @@ void main() {
             N = normalize(T * inv * t.x + B * inv * t.y + N * t.z);
         }
     }
+#endif
     vec3 mr = texture2D(texMR, vUV).rgb;
     float rough = clamp(pbr.y * mr.g, 0.04, 1.0);
     float metal = clamp(pbr.x * mr.b, 0.0, 1.0);
@@ -202,10 +224,27 @@ void main() {
         metal = 0.0;
         emissive = vec3(0.0);
     }
+    vec3 color;
+#ifdef HANDHELD
+    vec3 R = reflect(normalize(vPos - camPos), N);
+    float NoL = max(dot(N, keyDir), 0.0);
+    float fill = max(dot(N, fillDir), 0.0);
+    float rim = max(dot(N, rimDir), 0.0);
+    float highlight = max(dot(R, keyDir), 0.0);
+    highlight *= highlight;
+    highlight *= highlight;
+    highlight *= highlight;
+    highlight *= mix(1.0, highlight * highlight * highlight, 1.0 - rough);
+    vec3 ambient = mix(groundColor, skyColor, N.y * 0.5 + 0.5);
+    vec3 surroundings = mix(groundColor * 0.6, skyColor * 1.4, R.y * 0.5 + 0.5);
+    vec3 f0 = mix(vec3(0.04), base.rgb, metal);
+    color = base.rgb * (1.0 - metal) * (ambient * ao + (keyColor * NoL + fillColor * fill + rimColor * rim) * 0.23);
+    color += f0 * (surroundings * ao + keyColor * highlight * (1.6 - rough)) + emissive;
+#else
     vec3 diffuse = base.rgb * (1.0 - metal) / 3.14159;
     vec3 f0 = mix(vec3(0.04), base.rgb, metal);
     float a = rough * rough;
-    vec3 color = shade(N, V, keyDir, keyColor, diffuse, f0, a)
+    color = shade(N, V, keyDir, keyColor, diffuse, f0, a)
                + shade(N, V, fillDir, fillColor, diffuse, f0, a)
                + shade(N, V, rimDir, rimColor, diffuse, f0, a);
     float NoV = max(dot(N, V), 0.0);
@@ -213,11 +252,15 @@ void main() {
     vec3 F = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - NoV, 5.0);
     color += (base.rgb * (1.0 - metal) * ambient + studio(reflect(-V, N), rough) * F) * ao;
     color += emissive;
+#endif
     if (flags.w > 0.5 && mode < 0.5) color = base.rgb;
     color *= exposure;
     color = clamp((color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14), 0.0, 1.0);
+#ifdef HANDHELD
+    color = sqrt(color);
+#else
     color = pow(color, vec3(1.0 / 2.2));
-    if (mode > 2.5) color = N * 0.5 + 0.5;
+#endif
     if (mode > 1.5 && mode < 2.5) {
         vec3 w = fwidth(vColor.rgb);
         vec3 e = smoothstep(vec3(0.0), w * 0.9, vColor.rgb);
@@ -226,7 +269,12 @@ void main() {
     }
     float alpha = base.a;
     if (flags.z > 0.0 && mode < 0.5) {
+#ifdef HANDHELD
+        float edge = 1.0 - max(dot(N, normalize(camPos - vPos)), 0.0);
+        alpha = max(base.a * (1.0 - flags.z * 0.8), edge * edge * edge * 0.8);
+#else
         alpha = max(base.a * (1.0 - flags.z * 0.8), pow(1.0 - NoV, 3.0) * 0.8);
+#endif
     }
     FRAG = vec4(color, alpha);
 }
@@ -263,18 +311,29 @@ uniform mat4 lightVP;
 uniform vec4 floorColor;
 uniform vec4 shadow;
 void main() {
-    float d = length(vPos.xz) / shadow.y;
+    vec2 distance = vPos.xz / shadow.y;
+#ifdef HANDHELD
+    float square = dot(distance, distance);
+    float fade = 1.0 - smoothstep(0.0625, 1.0, square);
+    float contact = 1.0 - smoothstep(0.0, 0.25, square);
+    float light = 1.0 - shadow.w * contact * contact;
+#else
+    float d = length(distance);
+    if (d >= 1.0) discard;
     float fade = 1.0 - smoothstep(0.25, 1.0, d);
-    vec4 lp = lightVP * vec4(vPos, 1.0);
-    vec2 uv = lp.xy / lp.w * 0.5 + 0.5;
-    float t = shadow.x;
-    float s = texture2D(texShadow, uv).r * 0.28
-            + (texture2D(texShadow, uv + vec2(t, t)).r + texture2D(texShadow, uv + vec2(-t, t)).r
-             + texture2D(texShadow, uv + vec2(t, -t)).r + texture2D(texShadow, uv + vec2(-t, -t)).r) * 0.12
-            + (texture2D(texShadow, uv + vec2(2.0 * t, 0.0)).r + texture2D(texShadow, uv - vec2(2.0 * t, 0.0)).r
-             + texture2D(texShadow, uv + vec2(0.0, 2.0 * t)).r + texture2D(texShadow, uv - vec2(0.0, 2.0 * t)).r) * 0.06;
-    float contact = 1.0 - shadow.w * exp(-d * d * 30.0);
-    float light = mix(1.0, s, shadow.z) * contact;
+    float light = 1.0 - shadow.w * exp(-d * d * 30.0);
+    if (shadow.z > 0.0) {
+        vec4 lp = lightVP * vec4(vPos, 1.0);
+        vec2 uv = lp.xy / lp.w * 0.5 + 0.5;
+        float t = shadow.x;
+        float s = texture2D(texShadow, uv).r * 0.28
+                + (texture2D(texShadow, uv + vec2(t, t)).r + texture2D(texShadow, uv + vec2(-t, t)).r
+                 + texture2D(texShadow, uv + vec2(t, -t)).r + texture2D(texShadow, uv + vec2(-t, -t)).r) * 0.12
+                + (texture2D(texShadow, uv + vec2(2.0 * t, 0.0)).r + texture2D(texShadow, uv - vec2(2.0 * t, 0.0)).r
+                 + texture2D(texShadow, uv + vec2(0.0, 2.0 * t)).r + texture2D(texShadow, uv - vec2(0.0, 2.0 * t)).r) * 0.06;
+        light *= mix(1.0, s, shadow.z);
+    }
+#endif
     FRAG = vec4(floorColor.rgb * light, floorColor.a * fade);
 }
 "#;
@@ -586,19 +645,12 @@ impl Drop for Texture {
 }
 
 fn upload_image(img: &Image, sampler: Sampler) -> Texture {
-    let format = if img.channels == 4 {
-        ffi::PixelFormat::PIXELFORMAT_UNCOMPRESSED_R8G8B8A8
-    } else {
-        ffi::PixelFormat::PIXELFORMAT_UNCOMPRESSED_R8G8B8
-    } as i32;
+    let format = ffi::PixelFormat::PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 as i32;
     let pot = img.width.is_power_of_two() && img.height.is_power_of_two();
     let mips = pot || !glsl_es() || glsl_es3();
+    let levels = if mips && !sampler.nearest { img.levels as i32 } else { 1 };
     unsafe {
-        let id = ffi::rlLoadTexture(img.pixels.as_ptr().cast(), img.width as i32, img.height as i32, format, 1);
-        let mut levels = 1;
-        if mips && !sampler.nearest {
-            ffi::rlGenTextureMipmaps(id, img.width as i32, img.height as i32, format, &mut levels);
-        }
+        let id = ffi::rlLoadTexture(img.pixels.as_ptr().cast(), img.width as i32, img.height as i32, format, levels);
         let wrap = |repeat: bool, mirror: bool| match (repeat && mips, mirror) {
             (false, _) => ffi::RL_TEXTURE_WRAP_CLAMP,
             (true, true) => ffi::RL_TEXTURE_WRAP_MIRROR_REPEAT,
@@ -629,6 +681,8 @@ struct Part {
     geometry: Geometry,
     wire: Option<Geometry>,
     material: usize,
+    /// Back faces never show, even for a double-sided material.
+    closed: bool,
     center: V3,
     primitive: (usize, usize),
 }
@@ -643,6 +697,8 @@ pub struct Model {
     pub placement: M4,
     pub radius: f32,
     pub height: f32,
+    surface_triangles: usize,
+    shadow_triangles: usize,
     palettes: Vec<Vec<[f32; 4]>>,
 }
 
@@ -662,6 +718,8 @@ impl Model {
         let textures =
             scene.images.iter().zip(samplers).map(|(img, s)| s.map(|s| upload_image(img, s))).collect::<Vec<_>>();
         let mut parts = Vec::new();
+        let mut surface_triangles = 0;
+        let mut shadow_triangles = 0;
         for &i in &scene.order {
             let node = &scene.nodes[i];
             let Some(mesh) = node.mesh else { continue };
@@ -669,6 +727,12 @@ impl Model {
                 node.skin.filter(|&s| !scene.skins[s].joints.is_empty() && scene.skins[s].joints.len() <= MAX_BONES);
             for (k, p) in scene.meshes[mesh].iter().enumerate() {
                 let skin = skin.filter(|_| p.skinned());
+                let material = &scene.materials[p.material];
+                let closed = p.closed && material.alpha == Alpha::Opaque && !material.blended();
+                surface_triangles += p.triangles();
+                if scene.materials[p.material].casts_shadow() {
+                    shadow_triangles += p.triangles();
+                }
                 let mut b = crate::scene::Bounds::EMPTY;
                 for pos in &p.positions {
                     b.add(V3::from(*pos));
@@ -679,6 +743,7 @@ impl Model {
                     geometry: upload(p),
                     wire: None,
                     material: p.material,
+                    closed,
                     center: if b.valid() { b.center() } else { V3::ZERO },
                     primitive: (mesh, k),
                 });
@@ -698,8 +763,14 @@ impl Model {
             placement,
             radius: half.len().max(0.05),
             height: size.y * scale,
+            surface_triangles,
+            shadow_triangles,
             palettes: vec![Vec::new(); scene.skins.len()],
         }
+    }
+
+    fn projected_shadow(&self) -> bool {
+        self.shadow_triangles > 0 && fits_shadow(self.surface_triangles, self.shadow_triangles)
     }
 
     /// Builds the edge-marked copies the wireframe style draws.
@@ -747,21 +818,97 @@ pub struct View {
     pub fovy: f32,
     /// The model's turn about the vertical axis.
     pub spin: f32,
+    /// A sideways shift of the whole picture, in halves of the viewport's
+    /// width, for sliding models on and off the stage.
+    pub shift: f32,
+    /// The picture's size about the viewport's center.
+    pub scale: f32,
     /// The area of the screen drawn into, in device pixels.
     pub viewport: (i32, i32, i32, i32),
+}
+
+struct SurfaceDraw {
+    index: usize,
+    model: M4,
+    mvp: M4,
+    normal: M4,
+    center: V3,
+    distance_squared: f32,
+    blended: bool,
+}
+
+struct DrawList {
+    draws: Vec<SurfaceDraw>,
+    base: M4,
+    projection: M4,
+    eye: V3,
+}
+
+impl DrawList {
+    fn prepare(mut self) -> Self {
+        for draw in &mut self.draws {
+            draw.model = self.base.mul(&draw.model);
+            draw.mvp = self.projection.mul(&draw.model);
+            draw.normal = draw.model.normal_matrix();
+            if draw.blended {
+                let offset = draw.model.point(draw.center) - self.eye;
+                draw.distance_squared = offset.dot(offset);
+            }
+        }
+        self.draws.sort_unstable_by(|left, right| {
+            left.blended
+                .cmp(&right.blended)
+                .then_with(|| right.distance_squared.total_cmp(&left.distance_squared))
+                .then(left.index.cmp(&right.index))
+        });
+        self
+    }
+}
+
+struct DrawWorker {
+    jobs: Sender<DrawList>,
+    ready: Receiver<DrawList>,
+}
+
+impl DrawWorker {
+    fn start() -> Option<Self> {
+        if std::thread::available_parallelism().ok()?.get() < 2 {
+            return None;
+        }
+        let (jobs, inbox) = channel::<DrawList>();
+        let (outbox, ready) = channel();
+        std::thread::Builder::new()
+            .name("draw-prep".into())
+            .spawn(move || {
+                while let Ok(list) = inbox.recv() {
+                    if outbox.send(list.prepare()).is_err() {
+                        break;
+                    }
+                }
+            })
+            .ok()?;
+        Some(Self { jobs, ready })
+    }
 }
 
 pub struct Renderer {
     surface: Program,
     surface_skinned: Program,
+    surface_masked: Option<(Program, Program)>,
     silhouette: Program,
     silhouette_skinned: Program,
     floor: Program,
     floor_quad: Geometry,
     shadow: ffi::RenderTexture2D,
+    shadow_projection: M4,
     flat_normal: u32,
     white: u32,
+    worker: Option<DrawWorker>,
+    draws: Option<Vec<SurfaceDraw>>,
+    pub stage_triangles: usize,
+    pub shadow_triangles: usize,
     pub style: Style,
+    handheld: bool,
 }
 
 fn light_dirs(view: &View) -> (V3, V3, V3) {
@@ -775,14 +922,22 @@ fn light_dirs(view: &View) -> (V3, V3, V3) {
 }
 
 impl Renderer {
-    pub fn new() -> Renderer {
-        let skinned = format!("#define SKINNED\n#define BONES {MAX_BONES}\n");
-        let surface = Program::load("", VERTEX, SURFACE);
+    pub fn new(handheld: bool) -> Renderer {
+        let quality = if handheld { "#define HANDHELD\n" } else { "" };
+        let skinned = format!("{quality}#define SKINNED\n#define BONES {MAX_BONES}\n");
+        let surface = Program::load(quality, VERTEX, SURFACE);
         let surface_skinned = Program::load(&skinned, VERTEX, SURFACE);
+        let surface_masked = handheld.then(|| {
+            (
+                Program::load("#define HANDHELD\n#define ALPHA_MASK\n", VERTEX, SURFACE),
+                Program::load(&format!("{skinned}#define ALPHA_MASK\n"), VERTEX, SURFACE),
+            )
+        });
         let silhouette = Program::load("", VERTEX, SILHOUETTE);
         let silhouette_skinned = Program::load(&skinned, VERTEX, SILHOUETTE);
-        let floor = Program::load("", FLOOR_VERTEX, FLOOR);
-        for p in [&surface, &surface_skinned, &silhouette, &silhouette_skinned, &floor] {
+        let floor = Program::load(quality, FLOOR_VERTEX, FLOOR);
+        let masked = surface_masked.iter().flat_map(|(regular, skinned)| [regular, skinned]);
+        for p in [&surface, &surface_skinned, &silhouette, &silhouette_skinned, &floor].into_iter().chain(masked) {
             unsafe { ffi::rlEnableShader(p.id) };
             p.bind_samplers();
         }
@@ -803,14 +958,21 @@ impl Renderer {
         Renderer {
             surface,
             surface_skinned,
+            surface_masked,
             silhouette,
             silhouette_skinned,
             floor,
             floor_quad,
             shadow,
+            shadow_projection: M4::IDENTITY,
             flat_normal,
             white,
+            worker: DrawWorker::start(),
+            draws: Some(Vec::new()),
+            stage_triangles: 0,
+            shadow_triangles: 0,
             style: Style::Studio,
+            handheld,
         }
     }
 
@@ -836,18 +998,56 @@ impl Renderer {
         M4::ortho(-r, r, -r, r, 0.1, 10.0).mul(&M4::look_at(eye, center, up))
     }
 
-    fn model_matrix(model: &Model, view: &View, part: &Part, world: &[M4]) -> M4 {
-        let base = M4::rotate_y(view.spin).mul(&model.placement);
+    fn part_transform<'world>(part: &Part, world: &'world [M4]) -> &'world M4 {
         if part.skin.is_some() {
-            base
+            &M4::IDENTITY
         } else {
-            base.mul(&world[part.node])
+            &world[part.node]
         }
     }
 
+    pub fn prepare_model(&mut self, model: &Model, view: &View, world: &[M4]) {
+        let mut draws = self.draws.take().expect("previous draw list consumed");
+        draws.extend(model.parts.iter().enumerate().map(|(index, part)| SurfaceDraw {
+            index,
+            model: *Self::part_transform(part, world),
+            mvp: M4::IDENTITY,
+            normal: M4::IDENTITY,
+            center: part.center,
+            distance_squared: 0.0,
+            blended: self.style == Style::Studio && model.materials[part.material].blended(),
+        }));
+        let list = DrawList {
+            draws,
+            base: M4::rotate_y(view.spin).mul(&model.placement),
+            projection: Self::projection(view),
+            eye: view.eye,
+        };
+        let list = if let Some(worker) = self.worker.as_ref().filter(|_| list.draws.len() > 1) {
+            match worker.jobs.send(list) {
+                Ok(()) => return,
+                Err(failed) => failed.0,
+            }
+        } else {
+            list
+        };
+        self.draws = Some(list.prepare().draws);
+    }
+
+    pub fn projected_shadow(&self, model: &Model) -> bool {
+        !self.handheld && self.style != Style::Normals && model.projected_shadow()
+    }
+
     /// Draws the model's silhouette from the light into the shadow texture.
-    pub fn render_shadow(&self, model: &Model, view: &View, world: &[M4]) {
+    pub fn render_shadow(&mut self, model: &Model, view: &View, world: &[M4]) {
+        if !self.projected_shadow(model) {
+            return;
+        }
         let vp = Self::light_vp(model, view);
+        self.shadow_projection = vp;
+        self.stage_triangles += model.shadow_triangles;
+        self.shadow_triangles = model.shadow_triangles;
+        let base = M4::rotate_y(view.spin).mul(&model.placement);
         unsafe {
             ffi::BeginTextureMode(self.shadow);
             ffi::ClearBackground(ffi::Color { r: 255, g: 255, b: 255, a: 255 });
@@ -855,21 +1055,23 @@ impl Renderer {
             ffi::rlEnableDepthTest();
             ffi::rlDisableBackfaceCulling();
         }
+        self.bind(0, self.white);
         for part in &model.parts {
             let material = &model.materials[part.material];
-            if material.blended() && material.base_color[3] < 0.5 {
+            if !material.casts_shadow() {
                 continue;
             }
             let program = if part.skin.is_some() { &self.silhouette_skinned } else { &self.silhouette };
             unsafe { ffi::rlEnableShader(program.id) };
-            let m = Self::model_matrix(model, view, part, world);
-            program.mat("mvp", &vp.mul(&m));
+            program.mat("mvp", &vp.mul(&base.mul(Self::part_transform(part, world))));
             if let Some(s) = part.skin {
                 program.bones(&model.palettes[s]);
             }
             let cutoff = if let Alpha::Mask(c) = material.alpha { c } else { -1.0 };
             program.vec4("flags", [0.0, cutoff, 0.0, 0.0]);
-            self.bind(0, self.texture(model, material.base_tex, self.white));
+            if cutoff >= 0.0 {
+                self.bind(0, self.texture(model, material.base_tex, self.white));
+            }
             part.geometry.draw();
         }
         unsafe {
@@ -900,14 +1102,16 @@ impl Renderer {
 
     fn projection(view: &View) -> M4 {
         let (_, _, w, h) = view.viewport;
-        M4::perspective(view.fovy, w as f32 / h.max(1) as f32, 0.02, 40.0).mul(&M4::look_at(
-            view.eye,
-            view.target,
-            v3(0.0, 1.0, 0.0),
-        ))
+        // Shifting and scaling in clip space moves the picture, not the
+        // stage, so lighting and shadows stay where they are.
+        M4::translate(v3(view.shift, 0.0, 0.0))
+            .mul(&M4::scale(v3(view.scale, view.scale, 1.0)))
+            .mul(&M4::perspective(view.fovy, w as f32 / h.max(1) as f32, 0.02, 40.0))
+            .mul(&M4::look_at(view.eye, view.target, v3(0.0, 1.0, 0.0)))
     }
 
-    pub fn draw_floor(&self, model: &Model, view: &View, stage: &Stage) {
+    pub fn draw_floor(&mut self, model: &Model, view: &View, stage: &Stage) {
+        self.stage_triangles += FLOOR_TRIANGLES;
         let vp = Self::projection(view);
         let (x, y, w, h) = view.viewport;
         unsafe {
@@ -922,11 +1126,16 @@ impl Renderer {
         let m = M4::scale(v3(scale / 3.0, 1.0, scale / 3.0));
         self.floor.mat("mvp", &vp.mul(&m));
         self.floor.mat("matModel", &m);
-        self.floor.mat("lightVP", &Self::light_vp(model, view));
         self.floor.vec4("floorColor", stage.floor);
-        let strength = if self.style == Style::Normals { 0.0 } else { 0.62 };
-        self.floor.vec4("shadow", [1.6 / SHADOW_SIZE as f32, scale, strength, 0.25]);
-        self.bind(5, self.shadow.texture.id);
+        let projected = self.projected_shadow(model);
+        let (strength, contact) = match (projected, self.style) {
+            (true, _) => (0.62, 0.25),
+            (false, Style::Normals) => (0.0, 0.25),
+            _ => (0.0, 0.45),
+        };
+        self.floor.vec4("shadow", [1.6 / SHADOW_SIZE as f32, scale, strength, contact]);
+        self.floor.mat("lightVP", &self.shadow_projection);
+        self.bind(5, if projected { self.shadow.texture.id } else { self.white });
         self.floor_quad.draw();
         unsafe {
             ffi::rlActiveTextureSlot(5);
@@ -937,8 +1146,8 @@ impl Renderer {
         }
     }
 
-    pub fn draw_model(&self, model: &Model, view: &View, world: &[M4], stage: &Stage) {
-        let vp = Self::projection(view);
+    pub fn draw_model(&mut self, model: &Model, view: &View, stage: &Stage) {
+        self.stage_triangles += model.surface_triangles;
         let wire = self.style == Style::Wireframe;
         let (x, y, w, h) = view.viewport;
         unsafe {
@@ -947,32 +1156,34 @@ impl Renderer {
             ffi::rlEnableDepthTest();
             ffi::rlEnableDepthMask();
         }
-        for p in [&self.surface, &self.surface_skinned] {
-            unsafe { ffi::rlEnableShader(p.id) };
-            self.set_lights(p, view, stage);
-        }
-        // Opaque parts first, then see-through ones from back to front.
-        let mut order: Vec<(usize, f32)> = Vec::with_capacity(model.parts.len());
-        for (i, part) in model.parts.iter().enumerate() {
-            let m = Self::model_matrix(model, view, part, world);
-            let c = m.point(part.center);
-            order.push((i, (c - view.eye).len()));
-        }
-        let blended = |i: usize| self.style == Style::Studio && model.materials[model.parts[i].material].blended();
-        order.sort_by(|a, b| blended(a.0).cmp(&blended(b.0)).then(b.1.total_cmp(&a.1)));
+        let mut draws = self
+            .draws
+            .take()
+            .unwrap_or_else(|| self.worker.as_ref().expect("draw worker").ready.recv().expect("draw list").draws);
         let mut last_program = 0;
-        for (i, _) in order {
-            let part = &model.parts[i];
+        let mut lit = [0; 4];
+        let mut lit_count = 0;
+        for draw in draws.drain(..) {
+            let part = &model.parts[draw.index];
             let material = &model.materials[part.material];
-            let program = if part.skin.is_some() { &self.surface_skinned } else { &self.surface };
+            let (regular, skinned) = self
+                .surface_masked
+                .as_ref()
+                .filter(|_| matches!(material.alpha, Alpha::Mask(_)))
+                .map_or((&self.surface, &self.surface_skinned), |(regular, skinned)| (regular, skinned));
+            let program = if part.skin.is_some() { skinned } else { regular };
             if program.id != last_program {
                 unsafe { ffi::rlEnableShader(program.id) };
                 last_program = program.id;
+                if !lit[..lit_count].contains(&program.id) {
+                    self.set_lights(program, view, stage);
+                    lit[lit_count] = program.id;
+                    lit_count += 1;
+                }
             }
-            let m = Self::model_matrix(model, view, part, world);
-            program.mat("mvp", &vp.mul(&m));
-            program.mat("matModel", &m);
-            program.mat("matNormal", &m.normal_matrix());
+            program.mat("mvp", &draw.mvp);
+            program.mat("matModel", &draw.model);
+            program.mat("matNormal", &draw.normal);
             if let Some(s) = part.skin {
                 program.bones(&model.palettes[s]);
             }
@@ -992,13 +1203,13 @@ impl Renderer {
             self.bind(2, self.texture(model, material.metal_rough_tex, self.white));
             self.bind(3, self.texture(model, material.occlusion_tex, self.white));
             self.bind(4, self.texture(model, material.emissive_tex, self.white));
-            let see_through = blended(i);
+            let see_through = draw.blended;
             unsafe {
-                if material.double_sided || see_through || wire {
+                if (material.double_sided && !part.closed) || see_through || wire {
                     ffi::rlDisableBackfaceCulling();
                 } else {
                     ffi::rlEnableBackfaceCulling();
-                    let mirrored = m.det3() < 0.0;
+                    let mirrored = draw.model.det3() < 0.0;
                     ffi::rlSetCullFace(if mirrored {
                         ffi::rlCullMode::RL_CULL_FACE_FRONT
                     } else {
@@ -1019,6 +1230,7 @@ impl Renderer {
                 _ => part.geometry.draw(),
             }
         }
+        self.draws = Some(draws);
         unsafe {
             for slot in (0..5).rev() {
                 ffi::rlActiveTextureSlot(slot);
@@ -1045,8 +1257,44 @@ impl Drop for Renderer {
             for p in [&self.surface, &self.surface_skinned, &self.silhouette, &self.silhouette_skinned, &self.floor] {
                 ffi::rlUnloadShaderProgram(p.id);
             }
+            if let Some((regular, skinned)) = &self.surface_masked {
+                ffi::rlUnloadShaderProgram(regular.id);
+                ffi::rlUnloadShaderProgram(skinned.id);
+            }
             ffi::UnloadRenderTexture(self.shadow);
             ffi::rlUnloadTexture(self.flat_normal);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shadow_pass_must_leave_room_for_the_surface_and_floor() {
+        assert!(fits_shadow(19_000, 17_998));
+        assert!(!fits_shadow(19_000, 17_999));
+        assert!(!fits_shadow(29_952, 29_952));
+    }
+
+    #[test]
+    fn draw_list_prepares_transforms_and_orders_transparency() {
+        let draws = [(0, 1.0, true), (1, 2.0, false), (2, 3.0, true)]
+            .into_iter()
+            .map(|(index, depth, blended)| SurfaceDraw {
+                index,
+                model: M4::translate(v3(0.0, 0.0, depth)),
+                mvp: M4::IDENTITY,
+                normal: M4::IDENTITY,
+                center: V3::ZERO,
+                distance_squared: 0.0,
+                blended,
+            })
+            .collect();
+        let list = DrawList { draws, base: M4::translate(v3(1.0, 0.0, 0.0)), projection: M4::IDENTITY, eye: V3::ZERO }
+            .prepare();
+        assert_eq!(list.draws.iter().map(|draw| draw.index).collect::<Vec<_>>(), [1, 2, 0]);
+        assert_eq!(list.draws[1].mvp.point(V3::ZERO), v3(1.0, 0.0, 3.0));
     }
 }

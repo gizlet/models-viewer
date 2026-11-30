@@ -79,13 +79,20 @@ impl Material {
     pub fn blended(&self) -> bool {
         self.alpha == Alpha::Blend || self.transmission > 0.0
     }
+
+    pub fn casts_shadow(&self) -> bool {
+        !self.blended() || self.base_color[3] >= 0.5
+    }
 }
 
-/// An 8-bit image, three or four channels.
+/// An 8-bit RGBA image. `pixels` holds `levels` mipmap levels one after
+/// another, each half the size of the one before (at least one pixel), down
+/// to 1×1. RGB images are widened as they load: Mali has no three-byte texel
+/// layout, so the driver would widen them on the drawing thread instead.
 pub struct Image {
     pub width: u32,
     pub height: u32,
-    pub channels: u8,
+    pub levels: u32,
     pub pixels: Vec<u8>,
 }
 
@@ -99,10 +106,11 @@ pub struct Primitive {
     pub weights: Option<Vec<[f32; 4]>>,
     pub indices: Vec<u16>,
     pub material: usize,
+    /// The triangles enclose space, wound outward, so their back faces never show.
+    pub closed: bool,
 }
 
 impl Primitive {
-    #[cfg(test)]
     pub fn triangles(&self) -> usize {
         self.indices.len() / 3
     }
@@ -263,7 +271,40 @@ fn image(data: gltf::image::Data) -> Image {
             (c, (0..n * c as usize).map(|i| (f(i).clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0) as u8).collect())
         }
     };
-    Image { width: w, height: h, channels, pixels }
+    let mut pixels =
+        if channels == 3 { pixels.chunks(3).flat_map(|c| [c[0], c[1], c[2], 255]).collect() } else { pixels };
+    let levels = append_mipmaps(w as usize, h as usize, 4, &mut pixels);
+    Image { width: w, height: h, levels, pixels }
+}
+
+/// Appends the smaller mipmap levels of the `width`×`height` image in
+/// `pixels`, each averaging 2×2 pixels of the one before, and returns the
+/// number of levels. Built here, on the loader thread: Panfrost's
+/// `glGenerateMipmap` takes about 10 ms a texture on the drawing thread.
+pub fn append_mipmaps(width: usize, height: usize, channels: usize, pixels: &mut Vec<u8>) -> u32 {
+    let (mut w, mut h, mut start, mut levels) = (width, height, 0, 1);
+    while w > 1 || h > 1 {
+        let (half_w, half_h) = ((w / 2).max(1), (h / 2).max(1));
+        let mut next = Vec::with_capacity(half_w * half_h * channels);
+        let level = &pixels[start..start + w * h * channels];
+        for y in 0..half_h {
+            let rows = [2 * y, (2 * y + 1).min(h - 1)].map(|row| row * w);
+            for x in 0..half_w {
+                let columns = [2 * x, (2 * x + 1).min(w - 1)];
+                for c in 0..channels {
+                    let sum: u32 = rows
+                        .iter()
+                        .flat_map(|row| columns.map(|column| u32::from(level[(row + column) * channels + c])))
+                        .sum();
+                    next.push(((sum + 2) / 4) as u8);
+                }
+            }
+        }
+        start = pixels.len();
+        pixels.extend_from_slice(&next);
+        (w, h, levels) = (half_w, half_h, levels + 1);
+    }
+    levels
 }
 
 /// Smooth normals weighted by triangle area, for meshes that come without.
@@ -278,6 +319,38 @@ pub fn smooth_normals(positions: &[[f32; 3]], indices: &[u32]) -> Vec<[f32; 3]> 
     }
     acc.into_iter().map(|n| if n.len() > 0.0 { n.norm().arr() } else { [0.0, 1.0, 0.0] }).collect()
 }
+
+/// Whether the triangles enclose space and face outward: matching vertices by
+/// position, every edge is crossed as often in one direction as the other,
+/// and the enclosed volume is positive.
+pub fn closed_surface(positions: &[[f32; 3]], indices: &[u32]) -> bool {
+    let mut ids: HashMap<[u32; 3], u32> = HashMap::with_capacity(positions.len());
+    let welded: Vec<u32> = positions
+        .iter()
+        .map(|p| {
+            let next = ids.len() as u32;
+            *ids.entry(p.map(f32::to_bits)).or_insert(next)
+        })
+        .collect();
+    let mut edges: HashMap<(u32, u32), i32> = HashMap::with_capacity(indices.len());
+    let mut volume = 0.0f64;
+    for t in indices.as_chunks::<3>().0 {
+        let [a, b, c] = [t[0], t[1], t[2]].map(|i| welded[i as usize]);
+        if a == b || b == c || c == a {
+            continue;
+        }
+        for (from, to) in [(a, b), (b, c), (c, a)] {
+            let (key, turn) = if from < to { ((from, to), 1) } else { ((to, from), -1) };
+            *edges.entry(key).or_insert(0) += turn;
+        }
+        let [p, q, r] = [t[0], t[1], t[2]].map(|i| V3::from(positions[i as usize]));
+        volume += f64::from(p.dot(q.cross(r)));
+    }
+    !edges.is_empty() && edges.values().all(|&turns| turns == 0) && volume > 0.0
+}
+
+/// How far simplification may move a surface, as a fraction of its size.
+const LOD_ERROR: f32 = 0.01;
 
 /// Splits a triangle list into pieces whose vertices fit 16-bit indices.
 pub fn split(source: &Primitive32) -> Vec<Primitive> {
@@ -399,7 +472,8 @@ impl Scene {
                     _ => (None, None),
                 };
                 let source = Primitive32 { positions, normals, uvs, colors, joints, weights, indices, material };
-                pieces.extend(split(&source));
+                let closed = closed_surface(&source.positions, &source.indices);
+                pieces.extend(split(&source).into_iter().map(|piece| Primitive { closed, ..piece }));
             }
             meshes.push(pieces);
         }
@@ -492,7 +566,7 @@ impl Scene {
             .filter(|a| !a.channels.is_empty())
             .collect();
 
-        Ok(Scene {
+        let scene = Scene {
             nodes,
             order,
             meshes,
@@ -500,16 +574,41 @@ impl Scene {
             images: images.into_iter().map(image).collect(),
             skins,
             animations,
-        })
+        };
+        if scene.triangles() > crate::gpu::MAX_MODEL_TRIANGLES {
+            return Err(LoadError("model exceeds the viewer's triangle budget".into()));
+        }
+        Ok(scene)
     }
 
-    #[cfg(test)]
     pub fn triangles(&self) -> usize {
-        self.nodes
+        self.order
             .iter()
-            .filter_map(|n| n.mesh)
+            .filter_map(|&node| self.nodes[node].mesh)
             .map(|m| self.meshes[m].iter().map(Primitive::triangles).sum::<usize>())
             .sum()
+    }
+
+    /// Simplifies the meshes until the scene draws about `budget` triangles,
+    /// sharing the cut in proportion to each primitive's triangles. Each
+    /// primitive keeps its vertices, seams and borders; it drops triangles
+    /// where the surface moves least, and keeps more than its share where
+    /// fewer would move it further than `LOD_ERROR`.
+    pub fn reduce(&mut self, budget: usize) {
+        let total = self.triangles();
+        if total <= budget {
+            return;
+        }
+        for primitive in self.meshes.iter_mut().flatten() {
+            let target = primitive.triangles() * budget / total;
+            let indices: Vec<u32> = primitive.indices.iter().map(|&i| u32::from(i)).collect();
+            let mut kept = vec![0; indices.len()];
+            let count =
+                meshopt_rs::simplify::simplify(&mut kept, &indices, &primitive.positions, target * 3, LOD_ERROR);
+            if count >= 3 {
+                primitive.indices = kept[..count].iter().map(|&i| i as u16).collect();
+            }
+        }
     }
 }
 
@@ -579,6 +678,24 @@ mod tests {
         assert_eq!(n, vec![[0.0, 0.0, 1.0]; 3]);
     }
 
+    #[test]
+    fn mipmaps_average_down_to_one_pixel() {
+        let mut pixels = vec![0, 40, 80, 120, 10, 50, 90, 130];
+        assert_eq!(append_mipmaps(4, 2, 1, &mut pixels), 3);
+        assert_eq!(pixels[8..], [25, 105, 65]);
+    }
+
+    #[test]
+    fn closed_surfaces_pair_every_edge_and_face_outward() {
+        // A tetrahedron wound outward, its first corner split as at a texture seam.
+        let positions = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, 0.0]];
+        let indices = [0, 2, 1, 4, 1, 3, 0, 3, 2, 1, 2, 3];
+        assert!(closed_surface(&positions, &indices));
+        let inside_out: Vec<u32> = indices.chunks(3).flat_map(|t| [t[0], t[2], t[1]]).collect();
+        assert!(!closed_surface(&positions, &inside_out));
+        assert!(!closed_surface(&positions, &indices[3..]), "a face is missing");
+    }
+
     /// Every bundled model reads, draws something and matches its catalog figures.
     #[test]
     fn every_bundled_model_loads() {
@@ -602,7 +719,13 @@ mod tests {
                 {
                     let img = &scene.images[t.image];
                     assert!(img.width <= 512 && img.height <= 512, "{}: {}×{}", m.id, img.width, img.height);
-                    assert_eq!(img.pixels.len(), (img.width * img.height * img.channels as u32) as usize, "{}", m.id);
+                    let (mut w, mut h, mut size) = (img.width, img.height, 0);
+                    for _ in 0..img.levels {
+                        size += w * h * 4;
+                        (w, h) = ((w / 2).max(1), (h / 2).max(1));
+                    }
+                    assert_eq!(img.levels, 32 - img.width.max(img.height).leading_zeros(), "{}", m.id);
+                    assert_eq!(img.pixels.len(), size as usize, "{}", m.id);
                 }
             }
             for skin in &scene.skins {
@@ -612,6 +735,15 @@ mod tests {
             let b = crate::anim::bounds(&scene, &player);
             let size = b.size();
             assert!(size.x > 0.0 && size.y > 0.0 && size.z >= 0.0, "{}: empty bounds", m.id);
+
+            let (mut handheld, before, budget) = (scene, m.stats.triangles as usize, crate::gpu::HANDHELD_TRIANGLES);
+            handheld.reduce(budget);
+            let kept = handheld.triangles();
+            assert!(kept <= before && (before <= budget || kept < before), "{}: {before} to {kept}", m.id);
+            for p in handheld.meshes.iter().flatten() {
+                assert!(!p.indices.is_empty() && p.indices.len() % 3 == 0, "{}", m.id);
+                assert!(p.indices.iter().all(|&i| (i as usize) < p.positions.len()), "{}", m.id);
+            }
         }
     }
 }

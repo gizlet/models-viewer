@@ -35,6 +35,14 @@ const TAB_GAP: f32 = 18.0;
 const FOVY: f32 = 0.62;
 const DEFAULT_SPIN: f32 = -0.55;
 const DEFAULT_PITCH: f32 = 0.28;
+const SHADOW_INTERVAL: f32 = 1.0 / 16.0;
+/// Seconds for a model to slide off the stage when switching.
+const LEAVE_SECONDS: f32 = 0.3;
+/// How far models slide on and off the stage, in halves of its width.
+const SLIDE: f32 = 1.75;
+/// Seconds of loading before the spinner shows, and for it to fade.
+const SPINNER_DELAY: f32 = 0.35;
+const SPINNER_FADE: f32 = 0.15;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
@@ -118,6 +126,16 @@ pub fn style_from(key: &str) -> Style {
     Style::ALL.into_iter().find(|s| style_key(*s) == key).unwrap_or(Style::Studio)
 }
 
+/// Where the model is drawn while models switch, as a sideways shift in
+/// halves of the viewport and a scale. It came in from side `from` (1 is
+/// the right, 0 in place) and has come `appear` of the way; it leaves
+/// toward side `away` and has gone `exit` of the way.
+pub fn slide(from: f32, appear: f32, away: f32, exit: f32) -> (f32, f32) {
+    let enter = (1.0 - appear.clamp(0.0, 1.0)).powi(3);
+    let leave = exit.clamp(0.0, 1.0).powi(2);
+    (SLIDE * (from * enter + away * leave), (1.0 - 0.3 * enter) * (1.0 - 0.35 * leave))
+}
+
 /// A model on the stage.
 pub struct Shown {
     pub index: usize,
@@ -126,11 +144,14 @@ pub struct Shown {
     pub gpu: gpu::Model,
     pub clip: Option<usize>,
     pub appear: f32,
+    /// The side it slid in from: 1 the right, -1 the left, 0 in place.
+    from: f32,
     shadow_key: Option<(f32, f32, u64)>,
+    shadow_at: f32,
 }
 
 impl Shown {
-    pub fn new(index: usize, scene: Scene, wire: bool) -> Shown {
+    pub fn new(index: usize, scene: Scene, wire: bool, from: f32) -> Shown {
         let mut player = Player::new(&scene);
         let names: Vec<&str> = scene.animations.iter().map(|a| a.name.as_str()).collect();
         let clip = default_clip(&names);
@@ -142,7 +163,7 @@ impl Shown {
         if wire {
             gpu.ensure_wire(&scene);
         }
-        Shown { index, scene, player, gpu, clip, appear: 0.0, shadow_key: None }
+        Shown { index, scene, player, gpu, clip, appear: 0.0, from, shadow_key: None, shadow_at: 0.0 }
     }
 
     /// A clip plays, or the last one is still fading out.
@@ -172,6 +193,16 @@ pub struct Viewer {
     /// Seconds since the last input, for fading the hints.
     quiet: f32,
     load_started: f32,
+    /// The side the next model slides in from: 1 after R, -1 after L.
+    dir: f32,
+    /// The side the model on show slides away to, kept until it has gone.
+    away: f32,
+    /// How far the model on show has slid away, 0 to 1.
+    exit: f32,
+    /// A model read for `index` and waiting for the stage to clear: its
+    /// index, its scene and the seconds it took to read.
+    ready: Option<(usize, Scene, f32)>,
+    spinner: f32,
 }
 
 impl Viewer {
@@ -194,6 +225,11 @@ impl Viewer {
             info_height: 0.0,
             quiet: 0.0,
             load_started: 0.0,
+            dir: 0.0,
+            away: 0.0,
+            exit: 1.0,
+            ready: None,
+            spinner: 0.0,
         }
     }
 
@@ -209,6 +245,16 @@ impl Viewer {
     pub fn loading(&self) -> bool {
         self.error.is_none() && self.shown.as_ref().is_none_or(|s| s.index != self.index)
     }
+
+    /// The model on show is another than the one asked for.
+    fn switching(&self) -> bool {
+        self.shown.as_ref().is_some_and(|s| s.index != self.index)
+    }
+
+    /// Nothing is on the stage: no model yet, or the last one has slid away.
+    fn clear(&self) -> bool {
+        self.shown.is_none() || self.exit >= 1.0
+    }
 }
 
 pub struct App {
@@ -219,7 +265,10 @@ pub struct App {
     thumbs: Vec<Option<Texture2D>>,
     thumbs_tried: Vec<bool>,
     pub renderer: Renderer,
+    pub perf: crate::perf::Hud,
     loader: Loader,
+    /// The triangle budget models are simplified to, on the handheld.
+    budget: Option<usize>,
     store: Store,
     pub screen: Screen,
     /// 0 is every model; k + 1 is category k.
@@ -240,14 +289,18 @@ pub struct App {
     /// Seconds since the last button in the gallery, which stops the focus pulse.
     gallery_quiet: f32,
     pub stage: Stage,
+    stage_target: Option<ffi::RenderTexture2D>,
     /// The size of what is drawn into, in device pixels: the screen or a capture.
     pub target: (i32, i32),
     /// Where the canvas is drawn this frame and its scale, for clipping.
     canvas: (Rectangle, f32),
+    /// A model was just uploaded, so the next frame's time includes the
+    /// stall and should not rush its entrance.
+    hitch: bool,
 }
 
 impl App {
-    pub fn new(lang: Lang, zoom: f32, store: Store) -> App {
+    pub fn new(lang: Lang, zoom: f32, store: Store, handheld: bool) -> App {
         let assets = crate::catalog::assets_dir();
         let catalog = Catalog::load(&assets).unwrap_or_else(|e| {
             eprintln!("modelsviewer: {e}");
@@ -262,8 +315,10 @@ impl App {
             fonts,
             thumbs: (0..n).map(|_| None).collect(),
             thumbs_tried: vec![false; n],
-            renderer: Renderer::new(),
-            loader: Loader::new(),
+            renderer: Renderer::new(handheld),
+            perf: crate::perf::Hud::default(),
+            loader: Loader::new(handheld.then_some(gpu::HANDHELD_TRIANGLES)),
+            budget: handheld.then_some(gpu::HANDHELD_TRIANGLES),
             store,
             screen: Screen::Gallery,
             tab: 0,
@@ -282,8 +337,10 @@ impl App {
             time: 0.0,
             gallery_quiet: 0.0,
             stage: gpu::STAGE,
+            stage_target: None,
             target: (W as i32, H as i32),
             canvas: (rect(0.0, 0.0, W, H), 1.0),
+            hitch: false,
             assets,
             catalog,
         };
@@ -337,31 +394,50 @@ impl App {
 
     /// Shows the model at `focus` in the current list, loading it in the background.
     pub fn open(&mut self, focus: usize) {
-        if let Some(index) = self.enter_viewer(focus) {
+        self.open_from(focus, 0.0);
+    }
+
+    /// Like `open`, with the new model sliding in from side `dir`.
+    fn open_from(&mut self, focus: usize, dir: f32) {
+        if let Some(index) = self.enter_viewer(focus, dir) {
             self.loader.request(index, self.path(index));
         }
     }
 
     /// Puts the viewer on the model at `focus`; returns its catalog index when
     /// it still has to be read.
-    fn enter_viewer(&mut self, focus: usize) -> Option<usize> {
+    fn enter_viewer(&mut self, focus: usize, dir: f32) -> Option<usize> {
         let &index = self.list.get(focus)?;
         self.focus = focus;
         self.screen = Screen::Viewer;
+        self.perf.reset();
         let v = &mut self.viewer;
+        if !v.loading() {
+            v.load_started = self.time;
+        }
         v.index = index;
         v.error = None;
         v.quiet = 0.0;
         v.info_scroll_goal = 0.0;
-        v.load_started = self.time;
-        (!v.shown.as_ref().is_some_and(|s| s.index == index)).then_some(index)
+        v.dir = dir;
+        v.ready = v.ready.take().filter(|r| r.0 == index);
+        if v.shown.as_ref().is_some_and(|s| s.index == index) {
+            return None;
+        }
+        if dir == 0.0 || v.shown.is_none() {
+            // From the gallery the last model just goes.
+            v.exit = 1.0;
+        } else if v.exit <= 0.0 {
+            v.away = -dir;
+        }
+        v.ready.is_none().then_some(index)
     }
 
     /// Loads the model at `focus` on this thread, for captures, so nothing
     /// arrives from the worker later to restart the view.
     pub fn open_now(&mut self, focus: usize) {
-        let Some(index) = self.enter_viewer(focus) else { return };
-        match loader::load(&self.path(index)) {
+        let Some(index) = self.enter_viewer(focus, 0.0) else { return };
+        match loader::load(&self.path(index), self.budget) {
             Ok(scene) => self.show(index, scene),
             Err(e) => self.viewer.error = Some(e),
         }
@@ -369,33 +445,32 @@ impl App {
 
     fn show(&mut self, index: usize, scene: Scene) {
         let wire = self.renderer.style == Style::Wireframe;
-        let shown = Shown::new(index, scene, wire);
+        let from = self.viewer.dir;
+        let shown = Shown::new(index, scene, wire, from);
+        self.perf.reset();
+        self.hitch = true;
         let v = &mut self.viewer;
         v.shown = Some(shown);
-        v.spin = DEFAULT_SPIN - 0.9;
+        // It turns as if it rolled in.
+        v.spin = DEFAULT_SPIN + if from > 0.0 { 0.9 } else { -0.9 };
         v.spin_goal = DEFAULT_SPIN;
         v.pitch_goal = DEFAULT_PITCH;
         v.zoom = 1.18;
         v.zoom_goal = 1.0;
         v.idle = 0.0;
+        v.exit = 0.0;
+        v.away = 0.0;
+        v.spinner = 0.0;
     }
 
+    /// Keeps a model read for the viewer until the stage is clear for it.
     fn poll_loader(&mut self) {
         let Some(loaded) = self.loader.poll() else { return };
         if loaded.index != self.viewer.index {
             return;
         }
         match loaded.scene {
-            Ok(scene) => {
-                if std::env::var_os("MODELSVIEWER_TIMING").is_some() {
-                    eprintln!(
-                        "modelsviewer: {} read in {:.0} ms",
-                        self.model(loaded.index).id,
-                        loaded.seconds * 1000.0
-                    );
-                }
-                self.show(loaded.index, scene);
-            }
+            Ok(scene) => self.viewer.ready = Some((loaded.index, scene, loaded.seconds)),
             Err(e) => {
                 eprintln!("modelsviewer: {e}");
                 self.viewer.error = Some(e);
@@ -403,7 +478,29 @@ impl App {
         }
     }
 
+    /// Puts the waiting model on the stage once the last one has gone and
+    /// the spinner has faded, so the upload's pause falls on a still frame.
+    fn reveal(&mut self) {
+        let v = &self.viewer;
+        if v.ready.is_none() || !v.clear() || v.spinner > 0.0 {
+            return;
+        }
+        let Some((index, scene, seconds)) = self.viewer.ready.take() else { return };
+        let triangles = scene.triangles();
+        let start = std::time::Instant::now();
+        self.show(index, scene);
+        if std::env::var_os("MODELSVIEWER_TIMING").is_some() {
+            eprintln!(
+                "modelsviewer: {} read in {:.0} ms, uploaded in {:.0} ms, {triangles} triangles",
+                self.model(index).id,
+                seconds * 1000.0,
+                start.elapsed().as_secs_f64() * 1000.0,
+            );
+        }
+    }
+
     pub fn update(&mut self, dt: f32, c: &Controls) {
+        let dt = if std::mem::take(&mut self.hitch) { dt.min(1.0 / 60.0) } else { dt };
         self.time += dt;
         if c.any_pressed() || c.active() {
             self.gallery_quiet = 0.0;
@@ -501,7 +598,7 @@ impl App {
             return;
         }
         let next = (self.focus as isize + delta).rem_euclid(n) as usize;
-        self.open(next);
+        self.open_from(next, delta.signum() as f32);
     }
 
     /// Whether the next frame will differ from this one.
@@ -520,8 +617,11 @@ impl App {
                     || (v.info_k - if v.info { 1.0 } else { 0.0 }).abs() > 1e-3
                     || (v.info_scroll - v.info_scroll_goal).abs() > 0.5;
                 let shown = v.shown.as_ref();
+                let exit_goal = if v.switching() { 1.0 } else { 0.0 };
                 settling
                     || v.loading()
+                    || (v.exit - exit_goal).abs() > 1e-3
+                    || v.spinner > 0.0
                     || self.auto_rotate
                     || v.quiet < 4.2
                     || shown.is_some_and(|s| s.animated() || s.appear < 1.0)
@@ -557,8 +657,13 @@ impl App {
             self.save();
         }
         if c.pressed(Button::X) {
-            self.viewer.info = !self.viewer.info;
-            self.viewer.info_scroll_goal = 0.0;
+            if c.down(Button::L2) {
+                self.perf.visible = !self.perf.visible;
+                self.perf.reset();
+            } else {
+                self.viewer.info = !self.viewer.info;
+                self.viewer.info_scroll_goal = 0.0;
+            }
         }
         if c.pressed(Button::Y) {
             let i = Style::ALL.iter().position(|s| *s == self.renderer.style).unwrap_or(0);
@@ -605,6 +710,11 @@ impl App {
         v.zoom = approach(v.zoom, v.zoom_goal, 8.0, dt);
         v.info_k = approach(v.info_k, if v.info { 1.0 } else { 0.0 }, 14.0, dt);
         v.info_scroll = approach(v.info_scroll, v.info_scroll_goal, 14.0, dt);
+        let step = dt / LEAVE_SECONDS;
+        v.exit = if v.switching() { (v.exit + step).min(1.0) } else { (v.exit - step).max(0.0) };
+        let waiting = v.loading() && v.ready.is_none() && v.clear() && self.time - v.load_started > SPINNER_DELAY;
+        let step = dt / SPINNER_FADE;
+        v.spinner = if waiting { (v.spinner + step).min(1.0) } else { (v.spinner - step).max(0.0) };
         if let Some(sh) = &mut v.shown {
             sh.appear = (sh.appear + dt * 2.5).min(1.0);
             if sh.animated() {
@@ -612,6 +722,7 @@ impl App {
                 sh.gpu.update_pose(&sh.scene, &sh.player);
             }
         }
+        self.reveal();
     }
 
     fn next_clip(&mut self) {
@@ -636,10 +747,13 @@ impl App {
         self.say(msg);
     }
 
-    /// The current camera for the model on show.
+    /// The current camera for the model on show, or none once it has slid away.
     pub fn view(&self, viewport: (i32, i32, i32, i32)) -> Option<View> {
         let sh = self.viewer.shown.as_ref()?;
         let v = &self.viewer;
+        if v.exit >= 1.0 {
+            return None;
+        }
         let (_, _, w, h) = viewport;
         let aspect = w as f32 / h.max(1) as f32;
         let r = sh.gpu.radius;
@@ -648,22 +762,34 @@ impl App {
         let dist = (r / half_h.sin()).max(r / half_w.sin()) * 1.02 * v.zoom;
         let target = v3(0.0, sh.gpu.height * 0.47, 0.0);
         let eye = target + v3(0.0, v.pitch.sin(), v.pitch.cos()) * dist;
-        Some(View { eye, target, fovy: FOVY, spin: v.spin, viewport })
+        let (shift, scale) = slide(sh.from, sh.appear, v.away, v.exit);
+        // It rolls a little as it goes.
+        let spin = v.spin + v.away * 0.6 * v.exit * v.exit;
+        Some(View { eye, target, fovy: FOVY, spin, shift, scale, viewport })
     }
 
-    /// Renders the shadow texture if the pose or view changed. Call before drawing.
+    /// Starts the surface draw list and refreshes the cached shadow when due.
     pub fn prepare(&mut self, viewport: (i32, i32, i32, i32)) {
+        self.renderer.stage_triangles = 0;
+        self.renderer.shadow_triangles = 0;
         if self.screen != Screen::Viewer {
             return;
         }
         let Some(view) = self.view(viewport) else { return };
         let Some(sh) = &mut self.viewer.shown else { return };
+        self.renderer.prepare_model(&sh.gpu, &view, &sh.player.world);
+        if !self.renderer.projected_shadow(&sh.gpu) {
+            return;
+        }
         let key = (view.spin, self.viewer.pitch, sh.player.generation);
-        let moved =
-            sh.shadow_key.is_none_or(|k| (k.0 - key.0).abs() > 1e-4 || (k.1 - key.1).abs() > 1e-4 || k.2 != key.2);
+        let moved = sh.shadow_key.is_none_or(|k| {
+            self.time - sh.shadow_at >= SHADOW_INTERVAL
+                && ((k.0 - key.0).abs() > 1e-4 || (k.1 - key.1).abs() > 1e-4 || k.2 != key.2)
+        });
         if moved {
             self.renderer.render_shadow(&sh.gpu, &view, &sh.player.world);
             sh.shadow_key = Some(key);
+            sh.shadow_at = self.time;
         }
     }
 
@@ -934,11 +1060,34 @@ impl App {
     }
 
     pub fn stage_viewport(&self, dest: Rectangle, k: f32) -> (i32, i32, i32, i32) {
-        self.viewport(dest, k)
+        if let Some(target) = self.stage_target {
+            let fraction = 1.0 - PANEL_W * self.viewer.info_k / W;
+            (0, 0, (target.texture.width as f32 * fraction).round().max(1.0) as i32, target.texture.height)
+        } else {
+            self.viewport(dest, k)
+        }
     }
 
-    fn draw_viewer(&mut self, dest: Rectangle, k: f32) {
-        let lang = self.lang;
+    pub fn resize_stage(&mut self, dest: Rectangle, scale: f32) {
+        if self.screen != Screen::Viewer || scale >= 1.0 {
+            return;
+        }
+        let width = (dest.width * scale).round().max(1.0) as i32;
+        let height = (dest.height * scale).round().max(1.0) as i32;
+        if self.stage_target.is_some_and(|target| target.texture.width == width && target.texture.height == height) {
+            return;
+        }
+        if let Some(target) = self.stage_target.take() {
+            unsafe { ffi::UnloadRenderTexture(target) };
+        }
+        let target = unsafe { ffi::LoadRenderTexture(width, height) };
+        if target.id != 0 {
+            unsafe { ffi::SetTextureFilter(target.texture, ffi::TextureFilter::TEXTURE_FILTER_BILINEAR as i32) };
+            self.stage_target = Some(target);
+        }
+    }
+
+    fn draw_stage_background(&self, dest: Rectangle, k: f32) {
         Self::begin_2d(dest, k);
         ui::gradient(rect(0.0, 0.0, W, H), ui::STAGE_TOP, ui::STAGE_BOTTOM);
         let cx = (W - PANEL_W * self.viewer.info_k) / 2.0;
@@ -951,28 +1100,63 @@ impl App {
             );
         }
         Self::end_2d();
+    }
 
-        let viewport = self.viewport(dest, k);
+    fn draw_viewer(&mut self, dest: Rectangle, k: f32) {
+        let viewport = self.stage_viewport(dest, k);
+        if let Some(target) = self.stage_target {
+            let (width, height) = (target.texture.width as f32, target.texture.height as f32);
+            unsafe {
+                ffi::BeginTextureMode(target);
+                ffi::ClearBackground(ui::INK);
+            }
+            self.draw_stage_background(rect(0.0, 0.0, width, height), (width / W).max(height / H));
+        } else {
+            self.draw_stage_background(dest, k);
+        }
         if let (Some(view), Some(sh)) = (self.view(viewport), self.viewer.shown.as_ref()) {
             let mut stage = self.stage;
             let a = sh.appear * sh.appear * (3.0 - 2.0 * sh.appear);
-            stage.floor[3] = a;
+            let stay = 1.0 - self.viewer.exit * self.viewer.exit;
+            stage.floor[3] = a * stay;
             self.renderer.draw_floor(&sh.gpu, &view, &stage);
-            let dim = if self.viewer.loading() { 0.45 } else { 1.0 };
-            stage.exposure *= (0.35 + 0.65 * a) * dim;
-            self.renderer.draw_model(&sh.gpu, &view, &sh.player.world, &stage);
-            gpu::restore_viewport(self.target.0, self.target.1);
+            stage.exposure *= (0.35 + 0.65 * a) * (0.5 + 0.5 * stay);
+            self.renderer.draw_model(&sh.gpu, &view, &stage);
+            if self.stage_target.is_none() {
+                gpu::restore_viewport(self.target.0, self.target.1);
+            }
+        }
+        if let Some(target) = self.stage_target {
+            unsafe {
+                ffi::EndTextureMode();
+                ffi::rlDisableColorBlend();
+                ffi::DrawTexturePro(
+                    target.texture,
+                    rect(0.0, 0.0, target.texture.width as f32, -(target.texture.height as f32)),
+                    dest,
+                    Vector2 { x: 0.0, y: 0.0 },
+                    0.0,
+                    ffi::Color { r: 255, g: 255, b: 255, a: 255 },
+                );
+                ffi::rlDrawRenderBatchActive();
+                ffi::rlEnableColorBlend();
+            }
         }
 
         Self::begin_2d(dest, k);
-        self.draw_viewer_overlay(lang);
+        self.draw_viewer_overlay(self.lang);
+        if self.perf.visible {
+            let (_, _, width, height) = viewport;
+            self.perf.draw(&self.fonts, W - PANEL_W * self.viewer.info_k - 24.0, H - 45.0, (width, height));
+        }
         Self::end_2d();
     }
 
     fn draw_viewer_overlay(&mut self, lang: Lang) {
         let v = &self.viewer;
         let index = v.index;
-        let (info_k, loading, failed, load_started) = (v.info_k, v.loading(), v.error.is_some(), v.load_started);
+        let (info_k, spinner, failed) = (v.info_k, v.spinner, v.error.is_some());
+        let failed_a = if v.shown.is_some() { v.exit } else { 1.0 };
         let m = self.catalog.models[index].clone();
         let hud = if v.info || v.loading() { 1.0 } else { 1.0 - ((v.quiet - 3.5) / 0.6).clamp(0.0, 1.0) };
         let title_a = 0.6 + 0.4 * hud;
@@ -1001,13 +1185,11 @@ impl App {
             }
         }
         let cx = (W - PANEL_W * info_k) / 2.0;
-        if loading {
-            let t = self.time - load_started;
-            let a = ((t - 0.15) / 0.2).clamp(0.0, 1.0);
-            ui::spinner(cx, H * 0.46, 16.0, self.time, a);
-            f.text(s(T::Loading, lang), cx, H * 0.46 + 26.0, 13.0, ui::alpha(ui::MUTED, a), Align::Center);
+        if spinner > 0.0 {
+            ui::spinner(cx, H * 0.46, 16.0, self.time, spinner);
+            f.text(s(T::Loading, lang), cx, H * 0.46 + 26.0, 13.0, ui::alpha(ui::MUTED, spinner), Align::Center);
         } else if failed {
-            f.text(s(T::LoadFailed, lang), cx, H * 0.46, 15.0, ui::MUTED, Align::Center);
+            f.text(s(T::LoadFailed, lang), cx, H * 0.46, 15.0, ui::alpha(ui::MUTED, failed_a), Align::Center);
         }
 
         if info_k > 0.01 {
@@ -1129,6 +1311,14 @@ impl App {
     }
 }
 
+impl Drop for App {
+    fn drop(&mut self) {
+        if let Some(target) = self.stage_target {
+            unsafe { ffi::UnloadRenderTexture(target) };
+        }
+    }
+}
+
 /// Clip names as their authors wrote them, with underscores as spaces.
 pub fn pretty_clip(name: &str) -> String {
     name.replace('_', " ")
@@ -1176,5 +1366,19 @@ mod tests {
             assert_eq!(style_from(style_key(s)), s);
         }
         assert_eq!(style_from("nonsense"), Style::Studio);
+    }
+
+    #[test]
+    fn switching_slides_models_off_screen() {
+        assert_eq!(slide(1.0, 1.0, -1.0, 0.0), (0.0, 1.0), "a model at rest is in place");
+        assert_eq!(slide(0.0, 0.0, 0.0, 0.0).0, 0.0, "from the gallery it grows in place");
+        // A model spans at most the viewport, halves of width 1, before scaling.
+        let (shift, scale) = slide(1.0, 0.0, 0.0, 0.0);
+        assert!(shift - scale >= 1.0, "the next model starts beyond the right edge");
+        let (shift, scale) = slide(0.0, 1.0, -1.0, 1.0);
+        assert!(shift + scale <= -1.0, "the last model ends beyond the left edge");
+        let (a, _) = slide(1.0, 0.5, 0.0, 0.0);
+        let (b, _) = slide(1.0, 0.6, 0.0, 0.0);
+        assert!(b < a && b > 0.0, "it eases in toward the middle");
     }
 }

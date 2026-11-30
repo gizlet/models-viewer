@@ -16,6 +16,7 @@ A pocket gallery of open 3D models for [Gizlet OS](https://github.com/gizlet/os)
 | Stage | A key, fill and rim light that follow the camera, a sky-to-floor ambient, a studio reflection, filmic tone mapping and the model's shadow on a floor that fades into the backdrop |
 | Styles | Studio, clay, wireframe and normals |
 | Animation | glTF skins and clips play on the GPU, with a short cross-fade between clips |
+| Switching | L and R slide the model off the stage and the next one in from the side it lies on |
 | Credits | Authors, license, source, size, triangles, vertices, materials, textures, joints, animations, file size and the changes made for the handheld, in Chinese and English |
 
 ## Models and licenses
@@ -59,15 +60,20 @@ Requirements: [rustup](https://rustup.rs) and CMake (raylib-sys builds raylib fo
 
 The mouse turns the model when dragged. Hold Select and Start for 1.5 seconds to quit from anywhere.
 
+Hold L2 and press X (`Z` + `I` on desktop) to toggle the performance panel. It shows the recent frame rate and its cap, the slowest frame, average timing for CPU update and draw submission, presentation and frame pacing, and peak stage and shadow triangles. The frame-time graph keeps 48 frames and highlights those above 33.3 ms.
+
 | Variable | Effect |
 | --- | --- |
 | `GIZLET_LANG=en` | English (Simplified Chinese otherwise) |
 | `GIZLET_SWAP_AB=1` | Swap A and B |
 | `GIZLET_SAVE_DIR` | Where the style, auto-rotate and last model are kept (`./save` otherwise) |
 | `MODELSVIEWER_WINDOW=WxH` | Desktop window size (960x720 by default) |
-| `MODELSVIEWER_MSAA=0` | No 4× multisampling; without a multisampled display the app falls back on its own |
-| `MODELSVIEWER_FPS=N` | Frame-rate cap while something moves (60); still frames are drawn at 20 |
-| `MODELSVIEWER_TIMING=1` | Print how long each model takes to read |
+| `MODELSVIEWER_MSAA=0/1` | Toggle 4× multisampling. Off by default on Gizlet OS, on where available on desktops |
+| `MODELSVIEWER_FPS=N` | Cap motion at up to 49 FPS. Still frames are capped at 20 FPS or the configured limit, whichever is lower |
+| `MODELSVIEWER_TIMING=1` | Log each model's read and upload times and drawn triangles, then the viewer's frame rate and timing by phase once models have faded in, and peak stage triangles |
+| `MODELSVIEWER_PERF=0/1` | Hide or show the performance panel. On by default on Gizlet OS |
+| `MODELSVIEWER_QUALITY=full` | Use desktop lighting, projected shadows and full model detail on Gizlet OS; `handheld` uses the handheld renderer on a desktop |
+| `MODELSVIEWER_SCALE=0.5..1` | Set the live 3D render scale. Defaults to 0.75 on Gizlet OS and 1 on desktop |
 | `MODELSVIEWER_PRESS=A@1,R1@2.5` | Press buttons at those seconds; with `MODELSVIEWER_SECONDS=N` and `MODELSVIEWER_HIDDEN=1` for scripted runs |
 | `MODELSVIEWER_CAPTURE=FILE.png` | Render one frame and exit: `MODELSVIEWER_SCENE` is `gallery`, `viewer`, `info`, `about`, `cover` or `icon`, with `MODELSVIEWER_MODEL`, `MODELSVIEWER_TAB`, `MODELSVIEWER_STYLE`, `MODELSVIEWER_AT` and `MODELSVIEWER_SIZE` (1280x960) |
 
@@ -83,11 +89,25 @@ On the device the app links Gizlet runtime 1's `libraylib.so.600`, built for DRM
 
 ```sh
 GIZLET_RAYLIB_LIB=/path/to/folder/with/libraylib.so ./scripts/dev.sh package
-scp dist/io.gizlet.modelsviewer-0.1.0-aarch64-unknown-linux-gnu-lite.gzl root@DEVICE:/tmp/
-ssh root@DEVICE 'gizlet install /tmp/io.gizlet.modelsviewer-0.1.0-aarch64-unknown-linux-gnu-lite.gzl'
+scp dist/io.gizlet.modelsviewer-0.2.0-aarch64-unknown-linux-gnu-lite.gzl root@DEVICE:/tmp/
+ssh root@DEVICE 'gizlet install /tmp/io.gizlet.modelsviewer-0.2.0-aarch64-unknown-linux-gnu-lite.gzl'
 ```
 
 The package is about 21 MB: the app is 1.8 MB, and the models and their pictures make up the rest. Models are read and decoded on a worker thread, so the interface keeps moving while one loads. Only one model is held in memory at a time.
+
+The stage submits at most 37,000 triangles per frame, including the floor and shadow, leaving room for the 2D interface under the 40,000-triangle limit. Projected shadows update at up to 16 FPS and are reused between updates. Models too dense for a projected shadow use a soft contact shadow and keep their full surface detail. On multicore systems a worker prepares model transforms and sorts transparent parts while the main thread draws the shadow and interface and submits GPU commands.
+
+The handheld renderer draws the 3D stage at 480×360 on the 640×480 panel, then draws text and controls at the panel's native resolution. It lights surfaces without normal maps, approximates studio reflections, and uses a contact shadow instead of the projected one. Desktop viewing and captures use full-quality rendering by default.
+
+### Performance on the R36S
+
+On the R36S's Mali-G31 (Panfrost, Mesa 25.0), rasterizing a model costs about the same per triangle whatever its shader or textures: with a flat single-colour shader the marble bust still took 57 ms of GPU time a frame at 640×480, and drawing half its triangles halved that. So the handheld simplifies models above 10,000 triangles as they load, with meshoptimizer's simplifier (through `meshopt-rs`), keeping texture seams and moving the surface by at most 1% of its size. Back faces are culled on closed, opaque surfaces even when their material is double-sided, as 41 of the 61 models' materials are. With fewer triangles drawn the shader does matter again: the full studio shader would take the garden gnome from 49 to 35 FPS.
+
+The R36S kernel wakes sleeping threads only on its 4 ms timer tick, so a plain sleep stretched frames to about 24 ms. Frames are paced to a fixed schedule instead: the app sleeps until 4.5 ms before a frame is due and spins the rest.
+
+With these changes, measured at the default render scale while the model turns, the bust, gnome, knight, chess set, pocket watch, tyrannosaurus, flight helmet and V8 engine hold the 49 FPS cap, zoomed in or in wireframe. `MODELSVIEWER_TIMING=1` prints the figures for a run; the GPU's own busy time is in `/proc/PID/fdinfo` after writing 1 to `/sys/bus/platform/drivers/panfrost/*/profiling`.
+
+A new model's textures are uploaded on the drawing thread, which pauses the picture for that frame: about 60 ms for the bust, 220 ms for the flight helmet and 480 ms for the engine's 20 materials. Building every mipmap level on the loader thread instead of with Panfrost's `glGenerateMipmap`, and widening RGB textures to RGBA there, brought the engine's pause down from 700 ms. Most of what remains is uploading each mipmap level. When switching models, the next one is read while the last slides away, and it is uploaded only once the stage is empty and any loading spinner has faded, so the pause falls on a still frame.
 
 To publish a release, update the version in `gizlet.toml` and merge to `main`. After the tests and the `.gzl` build pass, CI creates `v<version>`, publishes the GitHub Release and waits for the Gizlet Store checks.
 
