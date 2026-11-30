@@ -1,5 +1,5 @@
 id = "io.gizlet.modelsviewer"
-version = "0.2.0"
+version = "0.3.0"
 name = "Models Viewer"
 category = "app"
 description = "A pocket gallery of 61 open 3D models from Khronos, Poly Haven, KayKit, Google and NVIDIA. Turn, zoom and animate each one on a lit stage, and see who made it."
@@ -77,4 +77,19 @@ actions = { zh-CN = "关于；复位视角" }
 [[packages]]
 target = "aarch64-unknown-linux-gnu"
 tier = "lite"
+entry = "bin/modelsviewer"
+
+[[packages]]
+target = "x86_64-pc-windows-msvc"
+tier = "full"
+entry = "bin/modelsviewer.exe"
+
+[[packages]]
+target = "aarch64-apple-darwin"
+tier = "full"
+entry = "bin/modelsviewer"
+
+[[packages]]
+target = "x86_64-apple-darwin"
+tier = "full"
 entry = "bin/modelsviewer"

@@ -79,5 +79,8 @@ model's information panel.
 
 ## Fonts
 
-- Inter and Space Grotesk, SIL Open Font License 1.1 (`assets/fonts/Inter-OFL.txt`, `assets/fonts/SpaceGrotesk-OFL.txt`).
-- Noto Sans SC, SIL Open Font License 1.1 (`assets/fonts/NotoSansSC-OFL.txt`), subset to the characters the app uses.
+From [google/fonts](https://github.com/google/fonts/tree/5026800714d07231937d92eb4cceabf06e05d74e) at `5026800714d07231937d92eb4cceabf06e05d74e`, fixed at one weight and subset to the characters the app uses by `tools/fonts/subset.py`, which records each download in `tools/fonts/fonts.lock.json`.
+
+- Inter SemiBold, by The Inter Project Authors, SIL Open Font License 1.1 (`assets/fonts/Inter-OFL.txt`).
+- Space Grotesk Bold, by The Space Grotesk Project Authors, SIL Open Font License 1.1 (`assets/fonts/SpaceGrotesk-OFL.txt`).
+- Noto Sans SC Medium, by Adobe, SIL Open Font License 1.1 (`assets/fonts/NotoSansSC-OFL.txt`).
