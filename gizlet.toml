@@ -1,9 +1,10 @@
 id = "io.gizlet.modelsviewer"
-version = "0.3.2"
+version = "0.3.3"
 name = "Models Viewer"
+kind = "app"
 category = "app"
 description = "Explore 61 open 3D models up close. Watch a fox run, turn a V8 engine in the light, or switch a mage to wireframe to see how it was built."
-tags = ["3d", "models", "gallery", "animation", "gltf"]
+subcategories = ["media"]
 color = "#303540"
 pattern = "store/pattern.png"
 license = "MIT"
