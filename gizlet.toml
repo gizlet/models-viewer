@@ -1,10 +1,11 @@
 id = "io.gizlet.modelsviewer"
-version = "0.3.0"
+version = "0.3.1"
 name = "Models Viewer"
 category = "app"
-description = "A pocket gallery of 61 open 3D models from Khronos, Poly Haven, KayKit, Google and NVIDIA. Turn, zoom and animate each one on a lit stage, and see who made it."
-tags = ["3d", "gallery", "models", "viewer", "art", "open-source"]
-color = "#3346e0"
+description = "Explore 61 open 3D models up close. Watch a fox run, turn a V8 engine in the light, or switch a mage to wireframe to see how it was built."
+tags = ["3d", "models", "gallery", "animation", "gltf"]
+color = "#303540"
+pattern = "store/pattern.png"
 license = "MIT"
 runtime = 1
 icon = "store/icon.png"
@@ -12,18 +13,18 @@ cover = "store/cover.jpg"
 screenshots = [
     "store/screenshots/gallery.png",
     "store/screenshots/helmet.png",
+    "store/screenshots/mage-wireframe.png",
     "store/screenshots/knight-info.png",
     "store/screenshots/engine.png",
     "store/screenshots/fox.png",
     "store/screenshots/food.png",
-    "store/screenshots/mage-wireframe.png",
 ]
 
 [names]
 zh-CN = "模型展馆"
 
 [descriptions]
-zh-CN = "装进掌机的开源 3D 模型展馆：收录 Khronos、Poly Haven、KayKit、Google 和 NVIDIA 的 61 个模型，可以旋转、缩放、播放动画，并查看每个模型的作者和授权。"
+zh-CN = "把 61 件开放授权的 3D 展品拿到眼前。看狐狸奔跑，转动 V8 发动机观察金属反光，或把法师切到线框模式，看看长袍由哪些三角面组成。"
 
 [about]
 en = "store/about.en.md"

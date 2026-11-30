@@ -1,4 +1,4 @@
-Models Viewer is a small museum of open 3D models that fits on your handheld. It brings together 61 models from the open community, all CC0 or CC BY 4.0, prepared to run smoothly on the R36S.
+Pick an exhibit and take it for a spin. Start with the flight helmet and zoom in on the goggles, then visit the fox and use Select to cycle through its animations. The gallery holds 61 models in seven categories.
 
 ## What's inside
 
@@ -8,7 +8,7 @@ Models Viewer is a small museum of open 3D models that fits on your handheld. It
 
 ## On the stage
 
-Each model turns on a softly lit stage with a key, fill and rim light, a studio reflection and a shadow on the floor. Switch styles with Y: studio, clay, wireframe or normals. Animated models play their clips, and Select moves to the next one. L2 and R2 zoom, and L and R step to the neighbouring model.
+In the viewer, press A to pause the turntable and use the D-pad to choose your angle. L2 and R2 adjust the zoom. Press Y to compare the studio lighting with the clay view, trace the triangles in wireframe, or see which way the surfaces face in normals view. L and R bring the neighbouring exhibits onto the stage.
 
 Press X for the information panel: the authors, license and source of the model, its size, triangles, vertices, materials, textures, joints and animations, and what was changed for the handheld.
 
