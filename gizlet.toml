@@ -1,5 +1,5 @@
 id = "io.gizlet.modelsviewer"
-version = "0.3.1"
+version = "0.3.2"
 name = "Models Viewer"
 category = "app"
 description = "Explore 61 open 3D models up close. Watch a fox run, turn a V8 engine in the light, or switch a mage to wireframe to see how it was built."

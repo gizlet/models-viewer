@@ -111,8 +111,8 @@ On the device the app links Gizlet runtime 1's `libraylib.so.600`, built for DRM
 
 ```sh
 GIZLET_RAYLIB_LIB=/path/to/folder/with/libraylib.so ./scripts/dev.sh package
-scp dist/io.gizlet.modelsviewer-0.3.1-aarch64-unknown-linux-gnu-lite.gzl root@DEVICE:/tmp/
-ssh root@DEVICE 'gizlet install /tmp/io.gizlet.modelsviewer-0.3.1-aarch64-unknown-linux-gnu-lite.gzl'
+scp dist/io.gizlet.modelsviewer-0.3.2-aarch64-unknown-linux-gnu-lite.gzl root@DEVICE:/tmp/
+ssh root@DEVICE 'gizlet install /tmp/io.gizlet.modelsviewer-0.3.2-aarch64-unknown-linux-gnu-lite.gzl'
 ```
 
 The package is about 21 MB: the app is 1.8 MB, and the models and their pictures make up the rest. Models are read and decoded on a worker thread, so the interface keeps moving while one loads. Only one model is held in memory at a time.
@@ -132,6 +132,8 @@ With these changes, measured at the default render scale while the model turns, 
 A new model's textures are uploaded on the drawing thread, which pauses the picture for that frame: about 60 ms for the bust, 220 ms for the flight helmet and 480 ms for the engine's 20 materials. Building every mipmap level on the loader thread instead of with Panfrost's `glGenerateMipmap`, and widening RGB textures to RGBA there, brought the engine's pause down from 700 ms. Most of what remains is uploading each mipmap level. When switching models, the next one is read while the last slides away, and it is uploaded only once the stage is empty and any loading spinner has faded, so the pause falls on a still frame.
 
 ## Release
+
+The Store and package icon is an original brass M on a gallery backdrop. Regenerate the committed PNG with `rsvg-convert store/icon.svg -o store/icon.png`.
 
 Pull requests are checked by commenting `/ci`, which gizlet-bot posts when a pull request opens or changes. CI runs `./scripts/dev.sh test` and packages the app on Gizlet OS (ARM64 Linux), Windows and macOS runners, and reports the `CI` check once every platform has packaged.
 
