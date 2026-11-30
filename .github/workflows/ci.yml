@@ -172,12 +172,19 @@ jobs:
     permissions:
       contents: read
     steps:
-      # The Store release takes one artifact with every .gzl at its root.
-      - uses: actions/upload-artifact/merge@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      # The Store release takes one artifact with every .gzl at its root. Uploading it with
+      # overwrite lets a rerun of the whole workflow replace the previous attempt's artifact.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: gizlet-packages-*
+          merge-multiple: true
+          path: dist
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: gizlet-packages
-          pattern: gizlet-packages-*
-          delete-merged: true
+          path: dist/*.gzl
+          if-no-files-found: error
+          overwrite: true
 
   release:
     needs: packages
