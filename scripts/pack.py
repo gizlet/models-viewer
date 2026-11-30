@@ -27,7 +27,7 @@ for key in ("target", "tier", "entry"):
 manifest["icon"] = "icon.png"
 shutil.copyfile(spec["icon"], app / manifest["icon"])
 (app / "manifest.json").write_text(
-    json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n"
 )
 
 output = app.parent / "{id}-{version}-{target}-{tier}.gzl".format(**manifest)
@@ -38,7 +38,7 @@ for path in paths:
     with path.open("rb") as source:
         digest = hashlib.file_digest(source, "sha256").hexdigest()
     checksums.append(f"{digest}  {path.relative_to(app).as_posix()}\n")
-checksum_path.write_text("".join(checksums), encoding="utf-8")
+checksum_path.write_text("".join(checksums), encoding="utf-8", newline="\n")
 with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED, allowZip64=False) as archive:
     for path in [*paths, checksum_path]:
         archive.write(path, path.relative_to(app).as_posix())
