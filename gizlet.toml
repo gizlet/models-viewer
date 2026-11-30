@@ -1,5 +1,5 @@
 id = "io.gizlet.modelsviewer"
-version = "0.1.0"
+version = "0.2.0"
 name = "Models Viewer"
 category = "app"
 description = "A pocket gallery of 61 open 3D models from Khronos, Poly Haven, KayKit, Google and NVIDIA. Turn, zoom and animate each one on a lit stage, and see who made it."

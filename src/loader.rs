@@ -1,6 +1,7 @@
 //! Reads and decodes models on a worker thread, so the interface keeps
 //! moving while a GLB is parsed and its images are decoded. Only the newest
-//! request is served: flicking through models skips the ones passed by.
+//! request is served: flicking through models skips the ones passed by. On
+//! the handheld each scene is simplified to its triangle budget here too.
 
 use crate::scene::Scene;
 use std::path::PathBuf;
@@ -18,13 +19,18 @@ pub struct Loader {
     results: Receiver<Loaded>,
 }
 
-pub fn load(path: &PathBuf) -> Result<Scene, String> {
+/// Reads the GLB at `path`, simplified to about `budget` triangles if given.
+pub fn load(path: &PathBuf, budget: Option<usize>) -> Result<Scene, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    Scene::from_glb(&bytes).map_err(|e| format!("{}: {e}", path.display()))
+    let mut scene = Scene::from_glb(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    if let Some(budget) = budget {
+        scene.reduce(budget);
+    }
+    Ok(scene)
 }
 
 impl Loader {
-    pub fn new() -> Loader {
+    pub fn new(budget: Option<usize>) -> Loader {
         let (requests, inbox) = channel::<(usize, PathBuf)>();
         let (outbox, results) = channel();
         std::thread::Builder::new()
@@ -35,7 +41,7 @@ impl Loader {
                         job = newer;
                     }
                     let start = Instant::now();
-                    let scene = load(&job.1);
+                    let scene = load(&job.1, budget);
                     let loaded = Loaded { index: job.0, scene, seconds: start.elapsed().as_secs_f32() };
                     if outbox.send(loaded).is_err() {
                         break;
