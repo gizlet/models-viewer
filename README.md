@@ -2,6 +2,8 @@
 
 A pocket gallery of open 3D models for [Gizlet OS](https://github.com/gizlet/os) handhelds such as the R36S, written in Rust with raylib. It shows 61 models from Khronos, Poly Haven, KayKit, Google Research and NVIDIA, all CC0 or CC BY 4.0. You can browse them by category, then turn, zoom and animate each one on a lit stage and see who made it.
 
+The Store ships it for Gizlet OS handhelds (`aarch64-unknown-linux-gnu`, `lite`) and, through the Gizlet Launchers for Windows and macOS, for Windows x64, macOS on Apple silicon and macOS on Intel (`full`).
+
 ![The gallery](store/screenshots/gallery.png)
 
 | Flight Helmet | Knight, with its credits | Mage in wireframe |
@@ -38,9 +40,14 @@ MODELSVIEWER_THUMBS=assets/thumbs cargo run --release
 uv run tools/fonts/subset.py   # after changing strings or the catalog
 ```
 
-## Run on a Mac or Linux desktop
+## Run on a desktop
 
-Requirements: [rustup](https://rustup.rs) and CMake (raylib-sys builds raylib for the desktop).
+| Host | Requirements |
+| --- | --- |
+| macOS, Linux | [rustup](https://rustup.rs) with Rust 1.88 or newer, and CMake (raylib-sys builds raylib for the desktop). Linux also needs the X11 and OpenGL development headers |
+| Windows | rustup with the `x86_64-pc-windows-msvc` toolchain, Visual Studio's C++ tools, CMake, [LLVM](https://llvm.org) for bindgen's libclang (set `LIBCLANG_PATH`, such as `C:\Program Files\LLVM\bin`), and Git Bash to run `scripts/dev.sh` |
+
+On Windows, `.cargo/config.toml` links the C runtime statically, so the app needs no Visual C++ redistributable.
 
 ```sh
 ./scripts/dev.sh run --release
@@ -83,9 +90,24 @@ Hold L2 and press X (`Z` + `I` on desktop) to toggle the performance panel. It s
 
 The tests load every bundled model and check its catalog entry, and check that the fonts draw every character the app can show. They also cover animation sampling, mesh splitting, controls and settings.
 
+## Package for Windows and macOS
+
+`./scripts/dev.sh package TARGET...` builds the named desktop targets and writes `dist/io.gizlet.modelsviewer-VERSION-TARGET-full.gzl`, with the app folder beside it in `dist/modelsviewer-TARGET/`. Each package holds the executable in `bin/`, the models and card pictures in `assets/`, and the license notices. Packaging needs Python 3.11 or newer. macOS ships 3.9, so set `PYTHON` to a newer interpreter's path, for example `PYTHON=$(uv python find 3.12)`.
+
+```sh
+# On Windows, in Git Bash
+PYTHON=python ./scripts/dev.sh package x86_64-pc-windows-msvc
+
+# On a Mac
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+./scripts/dev.sh package aarch64-apple-darwin x86_64-apple-darwin
+```
+
+A target the host cannot build fails before anything is built. To try a package, run its `bin/modelsviewer` from the app folder with `GIZLET_SAVE_DIR` and `GIZLET_LANG` set, as the Launchers do.
+
 ## Run on Gizlet OS
 
-On the device the app links Gizlet runtime 1's `libraylib.so.600`, built for DRM with OpenGL ES 3.0, and reads the handheld's buttons from evdev. Install Python 3.11 or newer, [zig](https://ziglang.org) and the Rust `aarch64-unknown-linux-gnu` target, and build runtime 1's raylib in [gizlet/os](https://github.com/gizlet/os) with `bazel build --config=r36s //runtime:raylib`.
+On the device the app links Gizlet runtime 1's `libraylib.so.600`, built for DRM with OpenGL ES 3.0, and reads the handheld's buttons from evdev. Install Python 3.11 or newer (or point `PYTHON` at one), [zig](https://ziglang.org) 0.17.1 and the Rust `aarch64-unknown-linux-gnu` target, and build runtime 1's raylib in [gizlet/os](https://github.com/gizlet/os) at the revision CI pins, `3f37329e22f0c1052c000d79c960bd243a46e3b2`, with `bazel build --config=r36s //runtime:raylib`. The package builds on macOS or Linux; zig cross-compiles and links it.
 
 ```sh
 GIZLET_RAYLIB_LIB=/path/to/folder/with/libraylib.so ./scripts/dev.sh package
@@ -109,13 +131,18 @@ With these changes, measured at the default render scale while the model turns, 
 
 A new model's textures are uploaded on the drawing thread, which pauses the picture for that frame: about 60 ms for the bust, 220 ms for the flight helmet and 480 ms for the engine's 20 materials. Building every mipmap level on the loader thread instead of with Panfrost's `glGenerateMipmap`, and widening RGB textures to RGBA there, brought the engine's pause down from 700 ms. Most of what remains is uploading each mipmap level. When switching models, the next one is read while the last slides away, and it is uploaded only once the stage is empty and any loading spinner has faded, so the pause falls on a still frame.
 
-To publish a release, update the version in `gizlet.toml` and merge to `main`. After the tests and the `.gzl` build pass, CI creates `v<version>`, publishes the GitHub Release and waits for the Gizlet Store checks.
+## Release
+
+Pull requests are checked by commenting `/ci`, which gizlet-bot posts when a pull request opens or changes. CI runs `./scripts/dev.sh test` and packages the app on Gizlet OS (ARM64 Linux), Windows and macOS runners, and reports the `CI` check once every platform has packaged.
+
+To publish a release, update the version in `gizlet.toml` and merge to `main`. After the tests and all four `.gzl` builds pass, CI creates `v<version>`, publishes the GitHub Release with every package and waits for the Gizlet Store checks. A merge with an unchanged version only runs the checks. To retry a release, run the workflow on its `v<version>` tag.
 
 ## Layout
 
 | Path | Holds |
 | --- | --- |
 | `gizlet.toml`, `store/` | The app manifest, Store text, icon, cover and screenshots |
+| `AGENTS.md` | Rules for coding agents |
 | `src/main.rs` | The window, the frame loop and captures |
 | `src/app.rs` | The gallery, viewer and about screens and their controls |
 | `src/scene.rs` | Reading GLB files: meshes split for 16-bit indices, materials, images, nodes, skins and animations |
@@ -126,9 +153,10 @@ To publish a release, update the version in `gizlet.toml` and merge to `main`. A
 | `src/catalog.rs`, `src/loader.rs`, `src/settings.rs` | The model catalog, background loading and saved settings |
 | `assets/` | The handheld models, their card pictures and the subset fonts |
 | `tools/models/`, `tools/fonts/` | The asset pipeline |
-| `scripts/` | Development, packaging and the zig cross-compiler wrapper |
+| `scripts/` | Development, packaging, the zig cross-compiler wrapper and the static MSVC runtime for raylib |
+| `.cargo/config.toml` | Static C runtime for Windows builds |
 
-The evdev reader, the zig wrapper and the packer come from [The Little Prince](https://github.com/gizlet/little-prince).
+The evdev reader, the zig wrapper, the packer and the Windows runtime settings come from [The Little Prince](https://github.com/gizlet/little-prince).
 
 ## License
 

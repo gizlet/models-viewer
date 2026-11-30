@@ -39,7 +39,7 @@ jobs:
       head_sha: ${{ inputs.head_sha }}
 
   package:
-    name: Test and package (ARM64)
+    name: Test and package (Gizlet OS)
     needs: start
     if: >-
       !cancelled() && (
@@ -93,15 +93,96 @@ jobs:
         run: ./scripts/dev.sh package
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: gizlet-packages
+          name: gizlet-packages-gizlet-os
           path: dist/*.gzl
           if-no-files-found: error
           overwrite: true
 
-  release:
-    needs: package
+  package-windows:
+    name: Test and package (Windows x64)
+    needs: start
     if: >-
-      !cancelled() && needs.package.result == 'success' && (
+      !cancelled() && (
+        needs.start.outputs.run == 'true'
+        || (needs.start.result == 'skipped' && github.event_name != 'issue_comment'))
+    runs-on: windows-2025
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    concurrency:
+      group: ci-windows-${{ needs.start.outputs.number || github.run_id }}
+      cancel-in-progress: ${{ needs.start.outputs.number != '' }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      LIBCLANG_PATH: C:\Program Files\LLVM\bin
+      PYTHON: python
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ needs.start.outputs.head_sha || github.sha }}
+          persist-credentials: false
+      - run: rustup target add x86_64-pc-windows-msvc
+      - run: ./scripts/dev.sh test
+      - run: ./scripts/dev.sh package x86_64-pc-windows-msvc
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gizlet-packages-windows
+          path: dist/*.gzl
+          if-no-files-found: error
+          overwrite: true
+
+  package-macos:
+    name: Test and package (macOS)
+    needs: start
+    if: >-
+      !cancelled() && (
+        needs.start.outputs.run == 'true'
+        || (needs.start.result == 'skipped' && github.event_name != 'issue_comment'))
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    concurrency:
+      group: ci-macos-${{ needs.start.outputs.number || github.run_id }}
+      cancel-in-progress: ${{ needs.start.outputs.number != '' }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ needs.start.outputs.head_sha || github.sha }}
+          persist-credentials: false
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: ./scripts/dev.sh test
+      - run: ./scripts/dev.sh package aarch64-apple-darwin x86_64-apple-darwin
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gizlet-packages-macos
+          path: dist/*.gzl
+          if-no-files-found: error
+          overwrite: true
+
+  packages:
+    name: Collect packages
+    needs: [package, package-windows, package-macos]
+    if: >-
+      !cancelled() && needs.package.result == 'success'
+      && needs.package-windows.result == 'success' && needs.package-macos.result == 'success'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      # The Store release takes one artifact with every .gzl at its root.
+      - uses: actions/upload-artifact/merge@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gizlet-packages
+          pattern: gizlet-packages-*
+          delete-merged: true
+
+  release:
+    needs: packages
+    if: >-
+      !cancelled() && needs.packages.result == 'success' && (
         (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag'))
         || (github.event_name == 'workflow_dispatch' && github.ref_type == 'tag' && inputs.pull_request_number == ''))
     permissions:
@@ -111,7 +192,7 @@ jobs:
 
   finish:
     if: always() && needs.start.outputs.run == 'true'
-    needs: [start, package]
+    needs: [start, package, package-windows, package-macos, packages]
     permissions:
       checks: write
       contents: read
@@ -120,4 +201,7 @@ jobs:
     with:
       check_run_id: ${{ needs.start.outputs.check_run_id }}
       comment_id: ${{ needs.start.outputs.comment_id }}
-      result: ${{ needs.package.result }}
+      result: >-
+        ${{ needs.packages.result == 'success' && 'success' || ((needs.package.result == 'cancelled'
+        || needs.package-windows.result == 'cancelled' || needs.package-macos.result == 'cancelled')
+        && 'cancelled' || 'failure') }}

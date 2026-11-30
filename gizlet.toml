@@ -78,3 +78,18 @@ actions = { zh-CN = "关于；复位视角" }
 target = "aarch64-unknown-linux-gnu"
 tier = "lite"
 entry = "bin/modelsviewer"
+
+[[packages]]
+target = "x86_64-pc-windows-msvc"
+tier = "full"
+entry = "bin/modelsviewer.exe"
+
+[[packages]]
+target = "aarch64-apple-darwin"
+tier = "full"
+entry = "bin/modelsviewer"
+
+[[packages]]
+target = "x86_64-apple-darwin"
+tier = "full"
+entry = "bin/modelsviewer"
