@@ -929,19 +929,16 @@ impl App {
         ui::fill(rect(0.0, H - 34.0, W, 34.0), ui::BACK_BOTTOM);
         ui::fill(rect(GRID_X, H - 34.0, W - 2.0 * GRID_X, 1.0), ui::LINE);
         let a = crate::input::label_for;
-        ui::hints(
-            f,
-            &[
-                (&["dpad"], s(T::Choose, lang)),
-                (&[a(Button::A)], s(T::View, lang)),
-                (&["L", "R"], s(T::Category, lang)),
-                (&["Start"], s(T::About, lang)),
-                (&["Fn"], s(T::Quit, lang)),
-            ],
-            W / 2.0,
-            H - 17.0,
-            1.0,
-        );
+        let confirm = [a(Button::A)];
+        let hints: [(&[&str], &str); 5] = [
+            (&["dpad"], s(T::Choose, lang)),
+            (&confirm, s(T::View, lang)),
+            (&["L", "R"], s(T::Category, lang)),
+            (&["Start"], s(T::About, lang)),
+            (&["Fn"], s(T::Quit, lang)),
+        ];
+        let count = if cfg!(feature = "gizlet-os") { hints.len() } else { hints.len() - 1 };
+        ui::hints(f, &hints[..count], W / 2.0, H - 17.0, 1.0);
         if self.screen == Screen::About {
             self.draw_about();
         }
