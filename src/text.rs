@@ -74,8 +74,6 @@ pub enum T {
     LoadFailed,
     NoAnimation,
     RestPose,
-    PressAgain,
-    HoldToQuit,
     AboutTitle,
     AboutBody,
     AboutCredits,
@@ -86,7 +84,7 @@ pub enum T {
     Choose,
 }
 
-pub const ALL: [T; 48] = [
+pub const ALL: [T; 46] = [
     T::AppName,
     T::All,
     T::View,
@@ -125,8 +123,6 @@ pub const ALL: [T; 48] = [
     T::LoadFailed,
     T::NoAnimation,
     T::RestPose,
-    T::PressAgain,
-    T::HoldToQuit,
     T::AboutTitle,
     T::AboutBody,
     T::AboutCredits,
@@ -177,8 +173,6 @@ pub fn s(t: T, l: Lang) -> &'static str {
         T::LoadFailed => ("这个模型无法加载", "This model could not be loaded"),
         T::NoAnimation => ("这个模型没有动画", "This model has no animations"),
         T::RestPose => ("静止姿态", "Rest pose"),
-        T::PressAgain => ("再按一次 B 退出", "Press B again to quit"),
-        T::HoldToQuit => ("继续按住以退出", "Keep holding to quit"),
         T::AboutTitle => ("关于模型展馆", "About Models Viewer"),
         T::AboutBody => (
             "在掌机上把玩开源社区的 3D 模型。每个模型都可以免费使用、修改和再分发。",

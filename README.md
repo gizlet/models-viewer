@@ -57,7 +57,7 @@ On Windows, `.cargo/config.toml` links the C runtime statically, so the app need
 | --- | --- | --- | --- |
 | Arrows or WASD | D-pad / stick | Choose | Turn and tilt |
 | Enter, Space or K | A | View | Auto-rotate on or off |
-| Backspace or J | B | Press twice to quit | Back |
+| Backspace or J | B | — | Back |
 | Q / E | L / R | Category | Previous or next model |
 | Z / C, mouse wheel | L2 / R2 | | Zoom |
 | I | X | | Information panel |
@@ -65,7 +65,7 @@ On Windows, `.cargo/config.toml` links the C runtime statically, so the app need
 | Tab | Select | | Next animation |
 | Esc or P | Start | About | Reset the view |
 
-The mouse turns the model when dragged. Hold Select and Start for 1.5 seconds to quit from anywhere.
+The mouse turns the model when dragged. Press Fn to leave on Gizlet OS. On a desktop, close the window.
 
 Hold L2 and press X (`Z` + `I` on desktop) to toggle the performance panel. It shows the recent frame rate and its cap, the slowest frame, average timing for CPU update and draw submission, presentation and frame pacing, and peak stage and shadow triangles. The frame-time graph keeps 48 frames and highlights those above 33.3 ms.
 

@@ -230,7 +230,7 @@ fn main() {
     let mut viewer_wait = Duration::ZERO;
     let mut viewer_update = Duration::ZERO;
     let mut viewer_prepare = Duration::ZERO;
-    while !unsafe { ffi::WindowShouldClose() } && !app.quit {
+    while !unsafe { ffi::WindowShouldClose() } {
         let frame_start = Instant::now();
         let dt = unsafe { ffi::GetFrameTime() }.min(0.1);
         let now = unsafe { ffi::GetTime() } - start;
