@@ -280,9 +280,6 @@ pub struct App {
     pub viewer: Viewer,
     pub auto_rotate: bool,
     toast: Option<(String, f32)>,
-    quit_armed: f32,
-    quit_hold: f32,
-    pub quit: bool,
     about_scroll: f32,
     about_height: f32,
     pub time: f32,
@@ -329,9 +326,6 @@ impl App {
             viewer: Viewer::new(),
             auto_rotate: settings.auto_rotate,
             toast: None,
-            quit_armed: 0.0,
-            quit_hold: 0.0,
-            quit: false,
             about_scroll: 0.0,
             about_height: 0.0,
             time: 0.0,
@@ -507,23 +501,13 @@ impl App {
         } else {
             self.gallery_quiet += dt;
         }
-        if c.down(Button::Select) && c.down(Button::Start) {
-            self.quit_hold += dt;
-            self.quit |= self.quit_hold > 1.5;
-        } else {
-            self.quit_hold = 0.0;
-        }
         if let Some((_, left)) = &mut self.toast {
             *left -= dt;
         }
         if self.toast.as_ref().is_some_and(|(_, left)| *left <= 0.0) {
             self.toast = None;
         }
-        self.quit_armed = (self.quit_armed - dt).max(0.0);
         self.poll_loader();
-        if self.quit_hold > 0.0 {
-            return;
-        }
         match self.screen {
             Screen::Gallery => self.update_gallery(dt, c),
             Screen::Viewer => self.update_viewer(dt, c),
@@ -557,13 +541,6 @@ impl App {
         } else if c.pressed(Button::Start) {
             self.about_scroll = 0.0;
             self.screen = Screen::About;
-        } else if c.pressed(Button::B) {
-            if self.quit_armed > 0.0 {
-                self.quit = true;
-            } else {
-                self.quit_armed = 2.0;
-                self.say(s(T::PressAgain, self.lang));
-            }
         }
         let goal = scroll_for(self.focus / COLS, self.scroll, GRID_H);
         self.scroll = approach(self.scroll, goal, 14.0, dt);
@@ -603,7 +580,7 @@ impl App {
 
     /// Whether the next frame will differ from this one.
     pub fn moving(&self) -> bool {
-        if self.toast.is_some() || self.quit_hold > 0.0 {
+        if self.toast.is_some() {
             return true;
         }
         match self.screen {
@@ -959,7 +936,7 @@ impl App {
                 (&[a(Button::A)], s(T::View, lang)),
                 (&["L", "R"], s(T::Category, lang)),
                 (&["Start"], s(T::About, lang)),
-                (&[a(Button::B)], s(T::Quit, lang)),
+                (&["Fn"], s(T::Quit, lang)),
             ],
             W / 2.0,
             H - 17.0,
@@ -976,9 +953,6 @@ impl App {
         if let Some((msg, left)) = &self.toast {
             let a = (left / 0.3).min(1.0);
             ui::toast(&self.fonts, msg, W / 2.0, H - 72.0, a);
-        }
-        if self.quit_hold > 0.0 {
-            ui::toast(&self.fonts, s(T::HoldToQuit, self.lang), W / 2.0, H / 2.0, 1.0);
         }
     }
 

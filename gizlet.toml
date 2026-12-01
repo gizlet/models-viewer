@@ -1,5 +1,5 @@
 id = "io.gizlet.modelsviewer"
-version = "0.3.3"
+version = "0.3.4"
 name = "Models Viewer"
 kind = "app"
 category = "app"
@@ -43,8 +43,8 @@ actions = { zh-CN = "查看模型；开关自动旋转" }
 
 [[controls]]
 button = "b"
-action = "Back; press twice in the gallery to quit"
-actions = { zh-CN = "返回；在展馆中连按两次退出" }
+action = "Return from the viewer or About to the gallery"
+actions = { zh-CN = "从详情返回展馆" }
 
 [[controls]]
 button = "x"
