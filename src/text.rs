@@ -1,23 +1,10 @@
-//! Interface strings in Simplified Chinese and English, and font atlases
-//! holding exactly the characters the app draws.
-//!
-//! Latin text uses Inter SemiBold and titles Space Grotesk Bold; Chinese
-//! comes from Noto Sans SC Medium, subset to the characters used here and in
-//! the catalog (`tools/fonts/subset.py`). All three are under the SIL Open
-//! Font License. raylib reads one font file per atlas, so each atlas is
-//! assembled here, as in The Little Prince: glyphs below U+2E80 come from the
-//! Latin face, the rest from Noto, shifted onto the Latin face's baseline.
+//! Bilingual interface strings and rayui text in the gallery's 640×480 canvas.
 
-use raylib_sys::{self as ffi, Color, Font, GlyphInfo, Rectangle, Vector2};
-use std::collections::BTreeSet;
-use std::ffi::CString;
+use raylib_sys::Color;
+pub use rayui::platform::fonts::Weight;
+use rayui::{paint::Painter, platform::fonts, theme::Theme};
 
-pub static INTER: &[u8] = include_bytes!("../assets/fonts/Inter-SemiBold.ttf");
-pub static GROTESK: &[u8] = include_bytes!("../assets/fonts/SpaceGrotesk-Bold.ttf");
-pub static NOTO: &[u8] = include_bytes!("../assets/fonts/NotoSansSC-Medium.ttf");
-
-const CJK_START: i32 = 0x2E80;
-const PADDING: i32 = 4;
+pub const BODY: Weight = Weight::Bold;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Lang {
@@ -235,23 +222,6 @@ pub fn dimensions(size: [f32; 3]) -> String {
     }
 }
 
-/// Characters drawn outside the tables above and the catalog.
-pub const EXTRA: &str = "·×…→←↑↓▶◀●○—–/:.,()%°'+# ";
-
-pub fn codepoints(catalog_text: &str) -> BTreeSet<i32> {
-    // '|' is left out: Inter's is taller than the atlas line.
-    let mut set: BTreeSet<i32> = (32..127).filter(|&c| c != '|' as i32).collect();
-    for t in ALL {
-        for l in [Lang::Zh, Lang::En] {
-            set.extend(s(t, l).chars().map(|c| c as i32));
-        }
-    }
-    set.extend("个模型".chars().map(|c| c as i32));
-    set.extend(EXTRA.chars().map(|c| c as i32));
-    set.extend(catalog_text.chars().filter(|c| !c.is_control()).map(|c| c as i32));
-    set
-}
-
 #[derive(Clone, Copy, PartialEq)]
 pub enum Align {
     Left,
@@ -259,197 +229,108 @@ pub enum Align {
     Right,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Weight {
-    Text,
-    Display,
-}
-
-/// The baseline as a fraction of the pixel height raylib scales a face to,
-/// from the `hhea` table: ascender / (ascender - descender).
-fn baseline(font: &[u8]) -> f32 {
-    let u16_at = |o: usize| font.get(o..o + 2).map(|b| u16::from_be_bytes([b[0], b[1]]));
-    let u32_at = |o: usize| font.get(o..o + 4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
-    let tables = u16_at(4).unwrap_or(0) as usize;
-    for i in 0..tables {
-        let entry = 12 + i * 16;
-        if font.get(entry..entry + 4) == Some(b"hhea") {
-            let Some(offset) = u32_at(entry + 8) else { break };
-            let ascender = u16_at(offset as usize + 4).unwrap_or(0) as i16 as f32;
-            let descender = u16_at(offset as usize + 6).unwrap_or(0) as i16 as f32;
-            if ascender - descender > 0.0 {
-                return ascender / (ascender - descender);
-            }
-        }
-    }
-    0.8
-}
-
-fn glyphs(font: &[u8], px: i32, codepoints: &[i32]) -> Vec<GlyphInfo> {
-    if codepoints.is_empty() {
-        return Vec::new();
-    }
-    let mut count = 0;
-    unsafe {
-        let ptr = ffi::LoadFontData(
-            font.as_ptr(),
-            font.len() as i32,
-            px,
-            codepoints.as_ptr().cast_mut(),
-            codepoints.len() as i32,
-            ffi::FontType::FONT_DEFAULT as i32,
-            &mut count,
-        );
-        if ptr.is_null() {
-            return Vec::new();
-        }
-        let out = std::slice::from_raw_parts(ptr, count.max(0) as usize).to_vec();
-        // The glyph images now belong to `out`; only the array is freed.
-        ffi::MemFree(ptr.cast());
-        out
-    }
-}
-
-fn build(latin: &[u8], px: i32, codepoints: &BTreeSet<i32>) -> Font {
-    let (lat, cjk): (Vec<i32>, Vec<i32>) = codepoints.iter().partition(|&&c| c < CJK_START);
-    let mut all = glyphs(latin, px, &lat);
-    // Symbols Inter lacks come from Noto, which draws most of them.
-    let missing: Vec<i32> = lat.iter().copied().filter(|c| all.iter().all(|g| g.value != *c)).collect();
-    let shift = ((baseline(latin) - baseline(NOTO)) * px as f32).round() as i32;
-    for mut g in glyphs(NOTO, px, &cjk).into_iter().chain(glyphs(NOTO, px, &missing)) {
-        g.offsetY += shift;
-        all.push(g);
-    }
-    unsafe {
-        let size = std::mem::size_of::<GlyphInfo>() * all.len().max(1);
-        let array = ffi::MemAlloc(size as u32) as *mut GlyphInfo;
-        std::ptr::copy_nonoverlapping(all.as_ptr(), array, all.len());
-        let mut recs: *mut Rectangle = std::ptr::null_mut();
-        let atlas = ffi::GenImageFontAtlas(array, &mut recs, all.len() as i32, px, PADDING, 0);
-        let texture = ffi::LoadTextureFromImage(atlas);
-        ffi::UnloadImage(atlas);
-        ffi::SetTextureFilter(texture, ffi::TextureFilter::TEXTURE_FILTER_BILINEAR as i32);
-        Font { baseSize: px, glyphCount: all.len() as i32, glyphPadding: PADDING, texture, recs, glyphs: array }
-    }
-}
-
-/// Atlases at a few sizes, rasterized at the UI zoom so text stays sharp on
-/// a large desktop window. Sizes are in 640×480 canvas pixels.
-pub struct Fonts {
-    faces: Vec<(Weight, f32, Font)>,
-    zoom: f32,
-}
+/// rayui text atop the app's existing Camera2D canvas transform.
+pub struct Fonts(Painter);
 
 impl Fonts {
-    pub fn new(zoom: f32, catalog_text: &str) -> Fonts {
-        let set = codepoints(catalog_text);
-        let mut faces = Vec::new();
-        // raylib warns about each symbol a Latin face lacks; Noto fills those in.
-        unsafe { ffi::SetTraceLogLevel(ffi::TraceLogLevel::LOG_ERROR as i32) };
-        for (w, sizes, face) in
-            [(Weight::Text, &[11.0, 13.0, 15.0, 18.0][..], INTER), (Weight::Display, &[22.0, 28.0, 40.0][..], GROTESK)]
-        {
-            for &px in sizes {
-                faces.push((w, px, build(face, (px * zoom).round() as i32, &set)));
-            }
-        }
-        let level =
-            if cfg!(feature = "gizlet-os") { ffi::TraceLogLevel::LOG_INFO } else { ffi::TraceLogLevel::LOG_WARNING };
-        unsafe { ffi::SetTraceLogLevel(level as i32) };
-        Fonts { faces, zoom }
+    pub fn new(zoom: f32, catalog: &crate::catalog::Catalog) -> Fonts {
+        let labels = ALL.into_iter().flat_map(|label| [s(label, Lang::Zh), s(label, Lang::En)]);
+        let categories =
+            catalog.categories.iter().flat_map(|category| [category.title.en.as_str(), &category.title.zh]);
+        let entries = catalog.models.iter().flat_map(|model| {
+            [&model.title.en, &model.title.zh, &model.changes.en, &model.changes.zh, &model.collection, &model.source]
+                .into_iter()
+                .chain(&model.authors)
+                .chain(&model.stats.animations)
+                .map(String::as_str)
+        });
+        let seed = labels.chain(categories).chain(entries).chain(["个模型▶"]);
+        let mut painter = Painter::new(fonts::Fonts::new(seed), Theme::default());
+        painter.dpi *= zoom;
+        painter.scale = 1.0;
+        Fonts(painter)
     }
 
-    fn pick(&self, w: Weight, size: f32) -> Font {
-        let mut best = None;
-        for (fw, px, f) in &self.faces {
-            if *fw == w {
-                best = Some(*f);
-                if *px >= size - 0.5 {
-                    break;
-                }
-            }
-        }
-        best.expect("fonts")
+    pub fn begin_frame(&mut self) {
+        self.0.begin_frame();
     }
 
-    pub fn measure(&self, s: &str, size: f32, w: Weight) -> f32 {
-        let text = CString::new(s).unwrap_or_default();
-        unsafe { ffi::MeasureTextEx(self.pick(w, size), text.as_ptr(), size, 0.0).x }
+    pub fn measure(&mut self, text: &str, size: f32, weight: Weight) -> f32 {
+        self.0.measure(text, size, weight)
     }
 
-    pub fn draw(&self, s: &str, x: f32, y: f32, size: f32, color: Color, align: Align, w: Weight) -> f32 {
-        let text = CString::new(s).unwrap_or_default();
-        let font = self.pick(w, size);
-        let width = unsafe { ffi::MeasureTextEx(font, text.as_ptr(), size, 0.0).x };
+    pub fn draw(&mut self, text: &str, x: f32, y: f32, size: f32, color: Color, align: Align, weight: Weight) -> f32 {
         let x = match align {
             Align::Left => x,
-            Align::Center => x - width / 2.0,
-            Align::Right => x - width,
+            Align::Center => x - self.measure(text, size, weight) / 2.0,
+            Align::Right => x - self.measure(text, size, weight),
         };
-        // Snap to device pixels so small text does not blur.
-        let snap = |v: f32| (v * self.zoom).round() / self.zoom;
-        unsafe { ffi::DrawTextEx(font, text.as_ptr(), Vector2 { x: snap(x), y: snap(y) }, size, 0.0, color) };
-        width
+        self.0.text(text, x, y, size, weight, color)
     }
 
-    pub fn text(&self, s: &str, x: f32, y: f32, size: f32, color: Color, align: Align) -> f32 {
-        self.draw(s, x, y, size, color, align, Weight::Text)
+    pub fn text(&mut self, text: &str, x: f32, y: f32, size: f32, color: Color, align: Align) -> f32 {
+        self.draw(text, x, y, size, color, align, BODY)
     }
 
-    /// `s`, shortened with an ellipsis to fit `width`.
-    pub fn fit(&self, s: &str, size: f32, width: f32, w: Weight) -> String {
-        if self.measure(s, size, w) <= width {
-            return s.to_string();
-        }
-        let mut chars: Vec<char> = s.chars().collect();
-        while chars.len() > 1 {
-            chars.pop();
-            let candidate: String = chars.iter().collect::<String>().trim_end().to_string() + "…";
-            if self.measure(&candidate, size, w) <= width {
-                return candidate;
-            }
-        }
-        "…".to_string()
+    pub fn fit(&mut self, text: &str, size: f32, width: f32, weight: Weight) -> String {
+        self.0.fit(text, width, size, weight)
     }
 
-    /// Breaks `s` into lines no wider than `width`, at spaces for Latin text
-    /// and between any two characters for Chinese.
-    pub fn wrap(&self, s: &str, size: f32, width: f32, w: Weight) -> Vec<String> {
-        let mut lines = Vec::new();
-        let mut line = String::new();
-        let mut word = String::new();
-        let flush_word = |line: &mut String, word: &mut String, lines: &mut Vec<String>| {
-            if word.is_empty() {
-                return;
-            }
-            let candidate = format!("{line}{word}");
-            if !line.is_empty() && self.measure(candidate.trim_end(), size, w) > width {
-                lines.push(line.trim_end().to_string());
-                *line = word.trim_start().to_string();
-            } else {
-                *line = candidate;
-            }
-            word.clear();
-        };
-        for c in s.chars() {
-            let cjk = (c as i32) >= CJK_START;
-            if cjk {
-                flush_word(&mut line, &mut word, &mut lines);
-                word.push(c);
-                flush_word(&mut line, &mut word, &mut lines);
-            } else {
-                word.push(c);
-                if c == ' ' || c == '/' || c == '-' {
-                    flush_word(&mut line, &mut word, &mut lines);
-                }
-            }
-        }
-        flush_word(&mut line, &mut word, &mut lines);
-        if !line.trim().is_empty() {
-            lines.push(line.trim_end().to_string());
-        }
-        lines
+    pub fn wrap(&mut self, text: &str, size: f32, width: f32, weight: Weight) -> Vec<String> {
+        self.0.wrap(text, width, size, weight)
     }
+}
+
+#[cfg(debug_assertions)]
+pub fn check_catalog_font_layout() {
+    use raylib_sys as ffi;
+
+    let catalog = crate::catalog::Catalog::load(&crate::catalog::assets_dir()).unwrap();
+    let mut fonts = Fonts::new(1.0, &catalog);
+    let mut inputs = vec![(BODY, "▶ …"), (BODY, "作者 Gabriel Radić (© 2020 Google LLC)")];
+    for label in ALL {
+        inputs.extend([(BODY, s(label, Lang::Zh)), (BODY, s(label, Lang::En))]);
+    }
+    for category in &catalog.categories {
+        inputs.extend([(BODY, category.title.en.as_str()), (BODY, category.title.zh.as_str())]);
+    }
+    for model in &catalog.models {
+        inputs.extend([
+            (Weight::Display, model.title.en.as_str()),
+            (Weight::Display, model.title.zh.as_str()),
+            (BODY, model.title.en.as_str()),
+            (BODY, model.title.zh.as_str()),
+            (BODY, model.changes.en.as_str()),
+            (BODY, model.changes.zh.as_str()),
+            (BODY, model.source.as_str()),
+        ]);
+        inputs.extend(model.authors.iter().map(|author| (BODY, author.as_str())));
+        inputs.extend(model.stats.animations.iter().map(|animation| (BODY, animation.as_str())));
+    }
+    for (weight, text) in inputs {
+        let font = fonts.0.fonts.face(weight, 13);
+        assert_ne!(font.texture.id, 0);
+        for character in text.chars().filter(|character| !character.is_control()) {
+            let codepoint = character as i32;
+            assert_eq!(unsafe { ffi::GetGlyphInfo(font, codepoint) }.value, codepoint, "missing {character:?}");
+        }
+        assert_wrapped(&mut fonts, text, weight);
+    }
+    assert_wrapped(&mut fonts, "CC0 1.0 + CC BY 4.0", BODY);
+    let title = "复古电视 Retro Television";
+    let fitted = fonts.fit(title, 13.0, 56.0, BODY);
+    assert!(fitted.ends_with('…') && title.starts_with(fitted.trim_end_matches('…')));
+    assert!(fonts.measure(&fitted, 13.0, BODY) <= 56.0);
+    println!("Catalog font layout passed for {} models", catalog.models.len());
+}
+
+#[cfg(debug_assertions)]
+fn assert_wrapped(fonts: &mut Fonts, text: &str, weight: Weight) {
+    let lines = fonts.wrap(text, 13.0, 80.0, weight);
+    assert!(lines.len() > 1 || fonts.measure(text, 13.0, weight) <= 80.0);
+    assert!(lines.iter().all(|line| fonts.measure(line, 13.0, weight) <= 80.0), "{lines:?}");
+    let without_spaces = |text: &str| text.chars().filter(|character| !character.is_whitespace()).collect::<String>();
+    assert_eq!(without_spaces(&lines.concat()), without_spaces(text));
 }
 
 #[cfg(test)]
@@ -458,8 +339,8 @@ mod tests {
 
     #[test]
     fn every_string_has_both_languages() {
-        for t in ALL {
-            assert!(!s(t, Lang::Zh).is_empty() && !s(t, Lang::En).is_empty(), "{t:?}");
+        for label in ALL {
+            assert!(!s(label, Lang::Zh).is_empty() && !s(label, Lang::En).is_empty(), "{label:?}");
         }
     }
 
@@ -473,23 +354,5 @@ mod tests {
         assert_eq!(dimensions([4.0, 2.0, 1.0]), "4.0 × 2.0 × 1.0 m");
         assert_eq!(count(1, Lang::En), "1 model");
         assert_eq!(count(61, Lang::Zh), "61 个模型");
-    }
-
-    /// Every character the app can draw is in one of its fonts.
-    #[test]
-    fn fonts_cover_every_character() {
-        let catalog =
-            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/models/catalog.json")).unwrap();
-        let faces = [INTER, NOTO].map(|f| ttf_parser::Face::parse(f, 0).expect("font"));
-        let grotesk = ttf_parser::Face::parse(GROTESK, 0).expect("font");
-        for cp in codepoints(&catalog) {
-            let c = char::from_u32(cp as u32).unwrap();
-            assert!(faces.iter().any(|f| f.glyph_index(c).is_some()), "no glyph for {c:?} (U+{cp:04X})");
-            if cp < CJK_START && cp != ' ' as i32 {
-                let latin = faces[0].glyph_index(c).is_some() || grotesk.glyph_index(c).is_some();
-                let noto = faces[1].glyph_index(c).is_some();
-                assert!(latin || noto, "no glyph for {c:?}");
-            }
-        }
     }
 }

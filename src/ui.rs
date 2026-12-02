@@ -2,7 +2,7 @@
 //! badges, the hint bar, toasts and the loading ring. One corner radius for
 //! everything, after the Gizlet site.
 
-use crate::text::{Align, Fonts, Weight};
+use crate::text::{Align, Fonts, BODY};
 use raylib_sys::{self as ffi, Color, Rectangle, Vector2};
 
 pub const fn rgb(hex: u32) -> Color {
@@ -62,7 +62,7 @@ pub fn fill(r: Rectangle, color: Color) {
 
 /// A button as printed on the handheld, `label` from `Controls::label`.
 /// Returns the badge's width.
-pub fn badge(fonts: &Fonts, label: &str, x: f32, cy: f32, a: f32) -> f32 {
+pub fn badge(fonts: &mut Fonts, label: &str, x: f32, cy: f32, a: f32) -> f32 {
     let face = Color { a: (235.0 * a) as u8, ..rgb(0xe8e9ee) };
     let ink = alpha(INK, a);
     match label {
@@ -77,7 +77,7 @@ pub fn badge(fonts: &Fonts, label: &str, x: f32, cy: f32, a: f32) -> f32 {
             16.0
         }
         _ => {
-            let w = fonts.measure(label, 11.0, Weight::Text) + 10.0;
+            let w = fonts.measure(label, 11.0, BODY) + 10.0;
             panel(rect(x, cy - 7.5, w, 15.0), face);
             fonts.text(label, x + w / 2.0, cy - 7.0, 11.0, ink, Align::Center);
             w
@@ -87,10 +87,10 @@ pub fn badge(fonts: &Fonts, label: &str, x: f32, cy: f32, a: f32) -> f32 {
 
 /// A row of `(buttons, action)` hints, centred at `cy`, with the gaps
 /// narrowed when the row would not fit the canvas.
-pub fn hints(fonts: &Fonts, items: &[(&[&str], &str)], center_x: f32, cy: f32, a: f32) -> f32 {
+pub fn hints(fonts: &mut Fonts, items: &[(&[&str], &str)], center_x: f32, cy: f32, a: f32) -> f32 {
     let measure = |item: &(&[&str], &str)| {
         let badges: f32 = item.0.iter().map(|b| badge_width(fonts, b) + 3.0).sum();
-        badges + 3.0 + fonts.measure(item.1, 13.0, Weight::Text)
+        badges + 3.0 + fonts.measure(item.1, 13.0, BODY)
     };
     let content: f32 = items.iter().map(measure).sum();
     let gaps = items.len().saturating_sub(1).max(1) as f32;
@@ -108,16 +108,16 @@ pub fn hints(fonts: &Fonts, items: &[(&[&str], &str)], center_x: f32, cy: f32, a
     total
 }
 
-fn badge_width(fonts: &Fonts, label: &str) -> f32 {
+fn badge_width(fonts: &mut Fonts, label: &str) -> f32 {
     match label {
         "A" | "B" | "X" | "Y" | "dpad" => 16.0,
-        _ => fonts.measure(label, 11.0, Weight::Text) + 10.0,
+        _ => fonts.measure(label, 11.0, BODY) + 10.0,
     }
 }
 
 /// A short message in a dark panel, centred at `cy`.
-pub fn toast(fonts: &Fonts, msg: &str, cx: f32, cy: f32, a: f32) {
-    let w = fonts.measure(msg, 15.0, Weight::Text) + 32.0;
+pub fn toast(fonts: &mut Fonts, msg: &str, cx: f32, cy: f32, a: f32) {
+    let w = fonts.measure(msg, 15.0, BODY) + 32.0;
     panel(rect(cx - w / 2.0, cy - 18.0, w, 36.0), alpha(rgb(0x0b0c10), 0.9 * a));
     fonts.text(msg, cx, cy - 9.0, 15.0, alpha(TEXT, a), Align::Center);
 }

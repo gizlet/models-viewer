@@ -67,8 +67,9 @@ for target in "$@"; do
     cp -R assets/models assets/thumbs "$out/assets/"
     cp LICENSE "$out/licenses/models-viewer-MIT.txt"
     cp ASSETS.md "$out/licenses/models.md"
-    cp assets/fonts/Inter-OFL.txt "$out/licenses/inter-OFL.txt"
-    cp assets/fonts/SpaceGrotesk-OFL.txt "$out/licenses/space-grotesk-OFL.txt"
-    cp assets/fonts/NotoSansSC-OFL.txt "$out/licenses/noto-sans-sc-OFL.txt"
+    rayui_dir=$(cargo metadata --locked --format-version 1 --filter-platform "$target" |
+        "$python" -c 'import json, pathlib, sys; print(next(pathlib.Path(p["manifest_path"]).parent.as_posix() for p in json.load(sys.stdin)["packages"] if p["name"] == "rayui"))')
+    cp "$rayui_dir/LICENSE" "$out/licenses/rayui-MIT.txt"
+    cp "$rayui_dir"/fonts/*.txt "$out/licenses/"
     "$python" scripts/pack.py "$out" "$target"
 done

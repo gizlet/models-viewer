@@ -337,9 +337,9 @@ dependencies = [
  "libc",
  "meshopt-rs",
  "raylib-sys",
+ "rayui",
  "serde",
  "serde_json",
- "ttf-parser",
 ]
 
 [[package]]
@@ -433,6 +433,16 @@ dependencies = [
  "bindgen",
  "cc",
  "cmake",
+]
+
+[[package]]
+name = "rayui"
+version = "0.1.1"
+source = "git+https://github.com/gizlet/rayui.git?tag=v0.1.1#89ac50b742cf081a16bf5d1040c0ad1f6d15097c"
+dependencies = [
+ "libc",
+ "raylib-sys",
+ "ttf-parser",
 ]
 
 [[package]]

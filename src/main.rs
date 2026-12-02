@@ -174,6 +174,12 @@ fn main() {
         eprintln!("modelsviewer: the display could not be opened (is another program using it?)");
         std::process::exit(1);
     }
+    #[cfg(debug_assertions)]
+    if std::env::var_os("MODELSVIEWER_CHECK_FONT_LAYOUT").is_some() {
+        text::check_catalog_font_layout();
+        unsafe { ffi::CloseWindow() };
+        return;
+    }
     unsafe {
         // raylib's one batch buffer is rewritten at every flush; on Panfrost
         // rewriting a buffer the frame still uses stalls the CPU. Several in
@@ -487,7 +493,7 @@ fn cover(app: &mut App, w: i32, h: i32) -> ffi::Image {
             rotation: 0.0,
             zoom: k,
         });
-        let f = &app.fonts;
+        let f = &mut app.fonts;
         f.draw(text::s(text::T::AppName, lang), 48.0, 118.0, 40.0, ui::TEXT, text::Align::Left, text::Weight::Display);
         let other = if lang == text::Lang::Zh { "Models Viewer" } else { "模型展馆" };
         f.draw(other, 50.0, 166.0, 22.0, ui::MUTED, text::Align::Left, text::Weight::Display);
