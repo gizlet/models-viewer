@@ -370,6 +370,16 @@ pub fn deadzone((x, y): (f32, f32), dead: f32) -> (f32, f32) {
     (x * scale, y * scale)
 }
 
+/// A raylib trigger axis as 0..1. raylib reports triggers from -1, released,
+/// to 1, and 0 when the controller has no trigger there, which reads as
+/// released rather than half pulled.
+fn trigger(axis: f32) -> f32 {
+    if axis == 0.0 {
+        return 0.0;
+    }
+    ((axis + 1.0) * 0.5).clamp(0.0, 1.0)
+}
+
 /// This frame's keys and up to four of raylib's gamepads. With `pads` false
 /// the gamepads are left out, for example on Gizlet OS, where the handheld's
 /// own devices replace raylib's view of them.
@@ -404,8 +414,7 @@ pub fn read_raylib(pads: bool) -> Raw {
             ];
             for (a, axis) in axes.into_iter().enumerate() {
                 let v = ffi::GetGamepadAxisMovement(g, axis as i32);
-                // raylib reports triggers in -1..1, released at -1.
-                pad.axes[a] = if a < 4 { v.clamp(-1.0, 1.0) } else { ((v + 1.0) * 0.5).clamp(0.0, 1.0) };
+                pad.axes[a] = if a < 4 { v.clamp(-1.0, 1.0) } else { trigger(v) };
             }
             raw.pads.push(pad);
         }
@@ -486,5 +495,21 @@ mod tests {
     fn the_launchers_default_file_is_the_default() {
         let text = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/desktop-input-default.json"));
         assert_eq!(InputConfig::parse(text), Some(InputConfig::default()));
+    }
+
+    #[test]
+    fn a_missing_trigger_axis_is_released() {
+        assert_eq!(trigger(-1.0), 0.0);
+        assert_eq!(trigger(0.0), 0.0);
+        assert_eq!(trigger(0.5), 0.75);
+        assert_eq!(trigger(1.0), 1.0);
+        let mut raw = Raw::default();
+        raw.pads.push(Pad::default());
+        raw.pads[0].axes[4] = trigger(0.0);
+        raw.pads[0].axes[5] = trigger(0.0);
+        let mapped = InputConfig::default().resolve(&raw);
+        assert_eq!(mapped.triggers, [0.0, 0.0]);
+        assert!(!mapped.buttons[TARGETS.iter().position(|t| *t == "l2").unwrap()]);
+        assert!(!mapped.buttons[TARGETS.iter().position(|t| *t == "r2").unwrap()]);
     }
 }

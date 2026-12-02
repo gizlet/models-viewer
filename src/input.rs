@@ -62,6 +62,25 @@ impl RawPad {
             *axis = value;
         }
     }
+
+    /// Presses the D-pad direction the left stick is pushed past 0.6, or
+    /// past its dead zone when that is larger, so menus move with the stick.
+    fn stick_directions(&mut self, dead: f32) {
+        let edge = dead.max(0.6);
+        let (x, y) = (self.axes[0], self.axes[1]);
+        if y < -edge {
+            self.set(Button::Up);
+        }
+        if y > edge {
+            self.set(Button::Down);
+        }
+        if x < -edge {
+            self.set(Button::Left);
+        }
+        if x > edge {
+            self.set(Button::Right);
+        }
+    }
 }
 
 /// The Gizlet buttons in [`input_config::TARGETS`] order.
@@ -191,19 +210,7 @@ impl Controls {
         self.stick = shaped(pad.axes[0], pad.axes[1], left);
         self.look = shaped(pad.axes[2], pad.axes[3], right);
         self.triggers = (pad.axes[4], pad.axes[5]);
-        let (x, y) = (pad.axes[0], pad.axes[1]);
-        if y < -0.6 {
-            pad.set(Button::Up);
-        }
-        if y > 0.6 {
-            pad.set(Button::Down);
-        }
-        if x < -0.6 {
-            pad.set(Button::Left);
-        }
-        if x > 0.6 {
-            pad.set(Button::Right);
-        }
+        pad.stick_directions(left);
         unsafe {
             self.drag = if ffi::IsMouseButtonDown(ffi::MouseButton::MOUSE_BUTTON_LEFT as i32) {
                 let d = ffi::GetMouseDelta();
@@ -292,7 +299,7 @@ pub fn label_for(b: Button) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::{repeat, shaped, RawPad};
+    use super::{repeat, shaped, Button, RawPad};
 
     #[test]
     fn idle_controller_preserves_active_sticks_and_triggers() {
@@ -317,6 +324,22 @@ mod tests {
         assert!((x - 1.0).abs() < 1e-6 && y == 0.0);
         let (x, _) = shaped(0.5, 0.0, 0.2);
         assert!(x > 0.0 && x < 0.5);
+    }
+
+    fn directions(x: f32, y: f32, dead: f32) -> [bool; 4] {
+        let mut pad = RawPad::default();
+        pad.axes[0] = x;
+        pad.axes[1] = y;
+        pad.stick_directions(dead);
+        [Button::Up, Button::Down, Button::Left, Button::Right].map(|b| pad.buttons[b as usize])
+    }
+
+    #[test]
+    fn menu_directions_respect_the_stick_dead_zone() {
+        assert_eq!(directions(0.7, 0.0, 0.2), [false, false, false, true]);
+        assert_eq!(directions(-0.5, -0.65, 0.2), [true, false, false, false]);
+        assert_eq!(directions(0.7, 0.0, 0.8), [false; 4]);
+        assert_eq!(directions(0.0, 0.85, 0.8), [false, true, false, false]);
     }
 
     /// Counts repeats over `frames` held frames, then one released frame.
