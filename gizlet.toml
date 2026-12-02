@@ -1,5 +1,5 @@
 id = "io.gizlet.modelsviewer"
-version = "0.4.1"
+version = "0.4.2"
 name = "Models Viewer"
 kind = "app"
 category = "app"
