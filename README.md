@@ -115,8 +115,8 @@ On the device the app links Gizlet runtime 1's `libraylib.so.600`, built for DRM
 
 ```sh
 GIZLET_RAYLIB_LIB=/path/to/folder/with/libraylib.so ./scripts/dev.sh package
-scp dist/io.gizlet.modelsviewer-0.4.1-aarch64-unknown-linux-gnu-lite.gzl root@DEVICE:/tmp/
-ssh root@DEVICE 'gizlet install /tmp/io.gizlet.modelsviewer-0.4.1-aarch64-unknown-linux-gnu-lite.gzl'
+scp dist/io.gizlet.modelsviewer-0.4.2-aarch64-unknown-linux-gnu-lite.gzl root@DEVICE:/tmp/
+ssh root@DEVICE 'gizlet install /tmp/io.gizlet.modelsviewer-0.4.2-aarch64-unknown-linux-gnu-lite.gzl'
 ```
 
 The package is about 21 MB: the app is 1.8 MB, and the models and their pictures make up the rest. Models are read and decoded on a worker thread, so the interface keeps moving while one loads. Only one model is held in memory at a time.

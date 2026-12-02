@@ -68,7 +68,7 @@ pub fn badge(fonts: &mut Fonts, label: &str, x: f32, cy: f32, a: f32) -> f32 {
     match label {
         "A" | "B" | "X" | "Y" => {
             unsafe { ffi::DrawCircleV(Vector2 { x: x + 8.0, y: cy }, 8.0, face) };
-            fonts.text(label, x + 8.0, cy - 7.0, 11.0, ink, Align::Center);
+            fonts.text_center(label, x + 8.0, cy, 11.0, ink);
             16.0
         }
         "dpad" => {
@@ -79,7 +79,7 @@ pub fn badge(fonts: &mut Fonts, label: &str, x: f32, cy: f32, a: f32) -> f32 {
         _ => {
             let w = fonts.measure(label, 11.0, BODY) + 10.0;
             panel(rect(x, cy - 7.5, w, 15.0), face);
-            fonts.text(label, x + w / 2.0, cy - 7.0, 11.0, ink, Align::Center);
+            fonts.text_center(label, x + w / 2.0, cy, 11.0, ink);
             w
         }
     }

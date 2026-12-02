@@ -272,6 +272,10 @@ impl Fonts {
         self.draw(text, x, y, size, color, align, BODY)
     }
 
+    pub fn text_center(&mut self, text: &str, cx: f32, cy: f32, size: f32, color: Color) {
+        self.0.text_center(text, cx, cy, size, BODY, color);
+    }
+
     pub fn fit(&mut self, text: &str, size: f32, width: f32, weight: Weight) -> String {
         self.0.fit(text, width, size, weight)
     }
