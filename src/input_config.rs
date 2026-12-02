@@ -14,6 +14,7 @@
 
 use raylib_sys::{self as ffi, GamepadAxis as Axis, GamepadButton as G, KeyboardKey as K};
 use serde_json::{Map, Value};
+use std::sync::atomic::{AtomicU8, Ordering};
 
 /// What keys can drive: the Gizlet buttons, then the stick directions.
 pub const TARGETS: [&str; 24] = [
@@ -370,11 +371,17 @@ pub fn deadzone((x, y): (f32, f32), dead: f32) -> (f32, f32) {
     (x * scale, y * scale)
 }
 
-/// A raylib trigger axis as 0..1. raylib reports triggers from -1, released,
-/// to 1, and 0 when the controller has no trigger there, which reads as
-/// released rather than half pulled.
-fn trigger(axis: f32) -> f32 {
-    if axis == 0.0 {
+/// Which of the four gamepads' triggers have reported a value other than 0
+/// since the gamepad connected, two bits a gamepad.
+static TRIGGERS_SEEN: AtomicU8 = AtomicU8::new(0);
+
+/// A raylib trigger axis as 0..1. raylib reports a trigger from -1, released,
+/// to 1, and keeps one the controller does not have at 0. So a trigger reads
+/// as released until it has reported anything but 0, which `seen` records;
+/// after that 0 is half pulled.
+fn trigger(axis: f32, seen: &mut bool) -> f32 {
+    *seen |= axis != 0.0;
+    if !*seen {
         return 0.0;
     }
     ((axis + 1.0) * 0.5).clamp(0.0, 1.0)
@@ -394,8 +401,11 @@ pub fn read_raylib(pads: bool) -> Raw {
         if !pads {
             return raw;
         }
+        let mut seen = TRIGGERS_SEEN.load(Ordering::Relaxed);
         for g in 0..4 {
+            let bits = 0b11 << (2 * g);
             if !ffi::IsGamepadAvailable(g) {
+                seen &= !bits;
                 continue;
             }
             let mut pad = Pad::default();
@@ -414,10 +424,20 @@ pub fn read_raylib(pads: bool) -> Raw {
             ];
             for (a, axis) in axes.into_iter().enumerate() {
                 let v = ffi::GetGamepadAxisMovement(g, axis as i32);
-                pad.axes[a] = if a < 4 { v.clamp(-1.0, 1.0) } else { trigger(v) };
+                if a < 4 {
+                    pad.axes[a] = v.clamp(-1.0, 1.0);
+                } else {
+                    let bit = 1 << (2 * g + a as i32 - 4);
+                    let mut this = seen & bit != 0;
+                    pad.axes[a] = trigger(v, &mut this);
+                    if this {
+                        seen |= bit;
+                    }
+                }
             }
             raw.pads.push(pad);
         }
+        TRIGGERS_SEEN.store(seen, Ordering::Relaxed);
     }
     raw
 }
@@ -499,17 +519,27 @@ mod tests {
 
     #[test]
     fn a_missing_trigger_axis_is_released() {
-        assert_eq!(trigger(-1.0), 0.0);
-        assert_eq!(trigger(0.0), 0.0);
-        assert_eq!(trigger(0.5), 0.75);
-        assert_eq!(trigger(1.0), 1.0);
+        let mut missing = false;
+        assert_eq!(trigger(0.0, &mut missing), 0.0);
+        assert_eq!(trigger(0.0, &mut missing), 0.0);
+        assert!(!missing);
         let mut raw = Raw::default();
         raw.pads.push(Pad::default());
-        raw.pads[0].axes[4] = trigger(0.0);
-        raw.pads[0].axes[5] = trigger(0.0);
+        raw.pads[0].axes[4] = trigger(0.0, &mut missing);
+        raw.pads[0].axes[5] = trigger(0.0, &mut missing);
         let mapped = InputConfig::default().resolve(&raw);
         assert_eq!(mapped.triggers, [0.0, 0.0]);
         assert!(!mapped.buttons[TARGETS.iter().position(|t| *t == "l2").unwrap()]);
         assert!(!mapped.buttons[TARGETS.iter().position(|t| *t == "r2").unwrap()]);
+    }
+
+    #[test]
+    fn a_present_trigger_reads_its_midpoint() {
+        let mut present = false;
+        assert_eq!(trigger(-1.0, &mut present), 0.0);
+        assert!(present);
+        assert_eq!(trigger(0.0, &mut present), 0.5);
+        assert_eq!(trigger(0.5, &mut present), 0.75);
+        assert_eq!(trigger(1.0, &mut present), 1.0);
     }
 }
