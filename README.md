@@ -33,11 +33,10 @@ npm ci
 npm run build                 # every model; `npm run build -- fox` for some
 ```
 
-Then refresh the card pictures and fonts:
+Then refresh the card pictures:
 
 ```sh
 MODELSVIEWER_THUMBS=assets/thumbs cargo run --release
-uv run tools/fonts/subset.py   # after changing strings or the catalog
 ```
 
 ## Run on a desktop
@@ -75,6 +74,7 @@ Hold L2 and press X (`Z` + `I` on desktop) to toggle the performance panel. It s
 | Variable | Effect |
 | --- | --- |
 | `GIZLET_LANG=en` | English (Simplified Chinese otherwise) |
+| `GIZLET_FONT_DIR` | Directory containing the Runtime's Gizlet Sans Regular and Bold. Gizlet OS sets this automatically. Without a usable pair, rayui uses its bundled Inter, Space Grotesk and Droid Sans Fallback |
 | `GIZLET_INPUT_CONFIG` | A Gizlet Launcher's key and controller mapping file; with it, `GIZLET_SWAP_AB` does not apply |
 | `GIZLET_SWAP_AB=1` | Swap A and B |
 | `GIZLET_SAVE_DIR` | Where the style, auto-rotate and last model are kept (`./save` otherwise) |
@@ -92,7 +92,7 @@ Hold L2 and press X (`Z` + `I` on desktop) to toggle the performance panel. It s
 ./scripts/dev.sh test
 ```
 
-The tests load every bundled model and check its catalog entry, and check that the fonts draw every character the app can show. They also cover animation sampling, mesh splitting, controls and settings.
+The tests load every bundled model and check its catalog entry. They also cover animation sampling, mesh splitting, controls and settings. On a desktop with a display, run `MODELSVIEWER_CHECK_FONT_LAYOUT=1 MODELSVIEWER_HIDDEN=1 ./scripts/dev.sh run` to check the active font atlases, catalog glyphs, wrapping, and truncation. Run it with `GIZLET_FONT_DIR` unset for the bundled fonts and with it pointing to a Runtime's `share/fonts` for Gizlet Sans.
 
 ## Package for Windows and macOS
 
@@ -115,8 +115,8 @@ On the device the app links Gizlet runtime 1's `libraylib.so.600`, built for DRM
 
 ```sh
 GIZLET_RAYLIB_LIB=/path/to/folder/with/libraylib.so ./scripts/dev.sh package
-scp dist/io.gizlet.modelsviewer-0.3.2-aarch64-unknown-linux-gnu-lite.gzl root@DEVICE:/tmp/
-ssh root@DEVICE 'gizlet install /tmp/io.gizlet.modelsviewer-0.3.2-aarch64-unknown-linux-gnu-lite.gzl'
+scp dist/io.gizlet.modelsviewer-0.4.1-aarch64-unknown-linux-gnu-lite.gzl root@DEVICE:/tmp/
+ssh root@DEVICE 'gizlet install /tmp/io.gizlet.modelsviewer-0.4.1-aarch64-unknown-linux-gnu-lite.gzl'
 ```
 
 The package is about 21 MB: the app is 1.8 MB, and the models and their pictures make up the rest. Models are read and decoded on a worker thread, so the interface keeps moving while one loads. Only one model is held in memory at a time.
@@ -154,12 +154,12 @@ To publish a release, update the version in `gizlet.toml` and merge to `main`. A
 | `src/scene.rs` | Reading GLB files: meshes split for 16-bit indices, materials, images, nodes, skins and animations |
 | `src/anim.rs` | Sampling clips, cross-fades, world and joint matrices |
 | `src/gpu.rs` | Shaders, uploads, the stage, the shadow and the styles, over rlgl |
-| `src/text.rs`, `src/ui.rs` | Strings in both languages, font atlases and drawing helpers |
+| `src/text.rs`, `src/ui.rs` | Strings in both languages, rayui text layout and drawing helpers |
 | `src/input.rs`, `src/evdev.rs` | Keyboard, mouse, gamepads and the handheld's buttons |
 | `src/input_config.rs`, `tests/desktop-input-*.json` | The Launchers' key and controller mapping, copied from [gizlet/skill](https://github.com/gizlet/skill/tree/main/skills/gizlet-dev/assets/desktop-input) with its shared test cases |
 | `src/catalog.rs`, `src/loader.rs`, `src/settings.rs` | The model catalog, background loading and saved settings |
-| `assets/` | The handheld models, their card pictures and the subset fonts |
-| `tools/models/`, `tools/fonts/` | The asset pipeline |
+| `assets/` | The handheld models and their card pictures |
+| `tools/models/` | The model asset pipeline |
 | `scripts/` | Development, packaging, the zig cross-compiler wrapper and the static MSVC runtime for raylib |
 | `.cargo/config.toml` | Static C runtime for Windows builds |
 
@@ -167,4 +167,4 @@ The evdev reader, the zig wrapper, the packer and the Windows runtime settings c
 
 ## License
 
-The code is MIT. The models keep their own licenses, CC0 1.0 or CC BY 4.0, listed in [ASSETS.md](ASSETS.md). The fonts are under the SIL Open Font License; their license texts are in `assets/fonts/`.
+The code is MIT. The models keep their own licenses, CC0 1.0 or CC BY 4.0, listed in [ASSETS.md](ASSETS.md). The packages also include rayui's MIT notice and the SIL Open Font License and Apache 2.0 notices for its embedded fallback fonts.

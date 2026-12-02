@@ -10,7 +10,7 @@ use crate::loader::{self, Loader};
 use crate::math::{approach, v3};
 use crate::scene::Scene;
 use crate::settings::{Settings, Store};
-use crate::text::{self, s, Align, Fonts, Lang, Weight, T};
+use crate::text::{self, s, Align, Fonts, Lang, Weight, BODY, T};
 use crate::ui::{self, rect};
 use raylib_sys::{self as ffi, Rectangle, Texture2D, Vector2};
 use std::ffi::CString;
@@ -303,8 +303,7 @@ impl App {
             eprintln!("modelsviewer: {e}");
             std::process::exit(1)
         });
-        let catalog_text = std::fs::read_to_string(assets.join("models/catalog.json")).unwrap_or_default();
-        let fonts = Fonts::new(zoom, &catalog_text);
+        let fonts = Fonts::new(zoom, &catalog);
         let settings = store.load();
         let n = catalog.models.len();
         let mut app = App {
@@ -549,10 +548,9 @@ impl App {
     }
 
     /// The tabs' x positions from the left of the strip, and their widths.
-    fn tab_layout(&self) -> (Vec<f32>, Vec<f32>) {
-        let tabs = self.catalog.categories.len() + 1;
-        let widths: Vec<f32> = (0..tabs).map(|t| self.fonts.measure(&self.tab_title(t), 15.0, Weight::Text)).collect();
-        let mut xs = Vec::with_capacity(tabs);
+    fn tab_layout(fonts: &mut Fonts, titles: &[&str]) -> (Vec<f32>, Vec<f32>) {
+        let widths: Vec<f32> = titles.iter().map(|title| fonts.measure(title, 15.0, BODY)).collect();
+        let mut xs = Vec::with_capacity(widths.len());
         let mut x = 0.0;
         for w in &widths {
             xs.push(x);
@@ -561,8 +559,9 @@ impl App {
         (xs, widths)
     }
 
-    fn tab_scroll_goal(&self) -> f32 {
-        let (xs, widths) = self.tab_layout();
+    fn tab_scroll_goal(&mut self) -> f32 {
+        let titles = Self::tab_titles(&self.catalog, self.lang);
+        let (xs, widths) = Self::tab_layout(&mut self.fonts, &titles);
         let last = xs.len() - 1;
         let content = xs[last] + widths[last];
         let middle = xs[self.tab] + widths[self.tab] / 2.0;
@@ -800,6 +799,7 @@ impl App {
     /// Draws the screen; `dest` is the canvas's place on the display in
     /// device pixels and `k` its scale.
     pub fn draw(&mut self, dest: Rectangle, k: f32) {
+        self.fonts.begin_frame();
         self.canvas = (dest, k);
         match self.screen {
             Screen::Gallery | Screen::About => self.draw_gallery(dest, k),
@@ -822,11 +822,10 @@ impl App {
         unsafe { ffi::EndMode2D() };
     }
 
-    fn tab_title(&self, tab: usize) -> String {
-        match tab.checked_sub(1) {
-            None => s(T::All, self.lang).to_string(),
-            Some(k) => self.catalog.categories[k].title.get(self.lang).to_string(),
-        }
+    fn tab_titles(catalog: &Catalog, lang: Lang) -> Vec<&str> {
+        std::iter::once(s(T::All, lang))
+            .chain(catalog.categories.iter().map(|category| category.title.get(lang)))
+            .collect()
     }
 
     fn draw_gallery(&mut self, dest: Rectangle, k: f32) {
@@ -842,9 +841,10 @@ impl App {
             .enumerate()
             .map(|(pos, &i)| if rows_visible(pos / COLS) { self.thumb(i) } else { None })
             .collect();
-        let (xs, widths) = self.tab_layout();
+        let titles = Self::tab_titles(&self.catalog, self.lang);
+        let (xs, widths) = Self::tab_layout(&mut self.fonts, &titles);
         Self::begin_2d(dest, k);
-        let f = &self.fonts;
+        let f = &mut self.fonts;
         let lang = self.lang;
         ui::gradient(rect(0.0, 0.0, W, H), ui::BACK_TOP, ui::BACK_BOTTOM);
         f.draw(s(T::AppName, lang), GRID_X, 16.0, 28.0, ui::TEXT, Align::Left, Weight::Display);
@@ -853,8 +853,6 @@ impl App {
         f.text(s(T::OpenLicenses, lang), W - GRID_X, 37.0, 11.0, ui::FAINT, Align::Right);
 
         // Category tabs, L and R at either end.
-        let tabs = self.catalog.categories.len() + 1;
-        let titles: Vec<String> = (0..tabs).map(|t| self.tab_title(t)).collect();
         let left = TAB_LEFT;
         ui::badge(f, "L", GRID_X - 2.0, 74.0, 0.9);
         ui::badge(f, "R", W - GRID_X - 11.0, 74.0, 0.9);
@@ -862,11 +860,11 @@ impl App {
         let tab_scroll = self.tab_scroll;
         let tab = self.tab;
         ui::clipped(rect(left - 2.0, 56.0, TAB_SPAN + 4.0, 36.0), k, (ox, oy), || {
-            for t in 0..tabs {
+            for t in 0..titles.len() {
                 let x = left + xs[t] - tab_scroll;
                 let selected = t == tab;
                 let color = if selected { ui::TEXT } else { ui::FAINT };
-                f.text(&titles[t], x, 66.0, 15.0, color, Align::Left);
+                f.text(titles[t], x, 66.0, 15.0, color, Align::Left);
                 if selected {
                     ui::fill(rect(x, 88.0, widths[t], 2.0), ui::SUN);
                 }
@@ -908,11 +906,11 @@ impl App {
                 }
                 let m = &self.catalog.models[i];
                 let title_color = if focused { ui::TEXT } else { ui::mix(ui::TEXT, ui::MUTED, 0.4) };
-                let title = f.fit(m.title.get(lang), 13.0, CARD_W - 16.0, Weight::Text);
+                let title = f.fit(m.title.get(lang), 13.0, CARD_W - 16.0, BODY);
                 f.text(&title, x + 8.0, y + THUMB_H + 3.0, 13.0, title_color, Align::Left);
                 let sub =
                     if m.stats.animations.is_empty() { m.collection.clone() } else { format!("▶ {}", m.collection) };
-                let sub = f.fit(&sub, 11.0, CARD_W - 16.0, Weight::Text);
+                let sub = f.fit(&sub, 11.0, CARD_W - 16.0, BODY);
                 f.text(&sub, x + 8.0, y + THUMB_H + 20.0, 11.0, ui::FAINT, Align::Left);
                 if focused {
                     let pulse = if quiet < 4.0 { 0.75 + 0.25 * (time * 3.0).sin() } else { 1.0 };
@@ -946,10 +944,10 @@ impl App {
         Self::end_2d();
     }
 
-    fn draw_toast(&self) {
+    fn draw_toast(&mut self) {
         if let Some((msg, left)) = &self.toast {
             let a = (left / 0.3).min(1.0);
-            ui::toast(&self.fonts, msg, W / 2.0, H - 72.0, a);
+            ui::toast(&mut self.fonts, msg, W / 2.0, H - 72.0, a);
         }
     }
 
@@ -959,7 +957,7 @@ impl App {
         let panel = rect(56.0, 34.0, W - 112.0, H - 68.0);
         ui::panel(panel, ui::rgb(0x15171d));
         ui::outline(panel, 1.0, ui::LINE);
-        let f = &self.fonts;
+        let f = &mut self.fonts;
         let x = panel.x + 26.0;
         let width = panel.width - 52.0;
         let mut y = panel.y + 22.0 - self.about_scroll;
@@ -967,11 +965,11 @@ impl App {
         let bottom = panel.y + panel.height - 8.0;
         let mut lines: Vec<(String, f32, ffi::Color, Weight, f32)> = Vec::new();
         lines.push((s(T::AboutTitle, lang).into(), 28.0, ui::TEXT, Weight::Display, 40.0));
-        for l in f.wrap(s(T::AboutBody, lang), 15.0, width, Weight::Text) {
-            lines.push((l, 15.0, ui::MUTED, Weight::Text, 22.0));
+        for l in f.wrap(s(T::AboutBody, lang), 15.0, width, BODY) {
+            lines.push((l, 15.0, ui::MUTED, BODY, 22.0));
         }
-        lines.push((s(T::OpenLicenses, lang).into(), 13.0, ui::SUN, Weight::Text, 30.0));
-        lines.push((s(T::Sources, lang).into(), 15.0, ui::TEXT, Weight::Text, 24.0));
+        lines.push((s(T::OpenLicenses, lang).into(), 13.0, ui::SUN, BODY, 30.0));
+        lines.push((s(T::Sources, lang).into(), 15.0, ui::TEXT, BODY, 24.0));
         let mut collections: Vec<(String, usize, Vec<String>)> = Vec::new();
         for m in &self.catalog.models {
             match collections.iter_mut().find(|c| c.0 == m.collection) {
@@ -992,16 +990,16 @@ impl App {
                 .map(|l| l.replace("-1.0", " 1.0").replace("-4.0", " 4.0").replace('-', " "))
                 .collect::<Vec<_>>()
                 .join(" / ");
-            lines.push((format!("{name}  ·  {}  ·  {lic}", text::count(n, lang)), 13.0, ui::MUTED, Weight::Text, 20.0));
+            lines.push((format!("{name}  ·  {}  ·  {lic}", text::count(n, lang)), 13.0, ui::MUTED, BODY, 20.0));
         }
-        lines.push((String::new(), 13.0, ui::MUTED, Weight::Text, 8.0));
-        for l in f.wrap(s(T::AboutCredits, lang), 13.0, width, Weight::Text) {
-            lines.push((l, 13.0, ui::MUTED, Weight::Text, 20.0));
+        lines.push((String::new(), 13.0, ui::MUTED, BODY, 8.0));
+        for l in f.wrap(s(T::AboutCredits, lang), 13.0, width, BODY) {
+            lines.push((l, 13.0, ui::MUTED, BODY, 20.0));
         }
-        lines.push((String::new(), 13.0, ui::MUTED, Weight::Text, 8.0));
-        lines.push((s(T::AboutCode, lang).into(), 13.0, ui::MUTED, Weight::Text, 20.0));
+        lines.push((String::new(), 13.0, ui::MUTED, BODY, 8.0));
+        lines.push((s(T::AboutCode, lang).into(), 13.0, ui::MUTED, BODY, 20.0));
         let version = option_env!("GIZLET_APP_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"));
-        lines.push((format!("github.com/gizlet/models-viewer  ·  v{version}"), 13.0, ui::FAINT, Weight::Text, 20.0));
+        lines.push((format!("github.com/gizlet/models-viewer  ·  v{version}"), 13.0, ui::FAINT, BODY, 20.0));
         let start = y;
         for (line, size, color, weight, advance) in &lines {
             if y > top - 40.0 && y < bottom {
@@ -1118,7 +1116,7 @@ impl App {
         self.draw_viewer_overlay(self.lang);
         if self.perf.visible {
             let (_, _, width, height) = viewport;
-            self.perf.draw(&self.fonts, W - PANEL_W * self.viewer.info_k - 24.0, H - 45.0, (width, height));
+            self.perf.draw(&mut self.fonts, W - PANEL_W * self.viewer.info_k - 24.0, H - 45.0, (width, height));
         }
         Self::end_2d();
     }
@@ -1131,12 +1129,16 @@ impl App {
         let m = self.catalog.models[index].clone();
         let hud = if v.info || v.loading() { 1.0 } else { 1.0 - ((v.quiet - 3.5) / 0.6).clamp(0.0, 1.0) };
         let title_a = 0.6 + 0.4 * hud;
-        let f = &self.fonts;
+        let f = &mut self.fonts;
         let left = 24.0;
         let max_w = W - PANEL_W * info_k - 2.0 * left - 70.0;
-        let title_lines = f.wrap(m.title.get(lang), 28.0, max_w, Weight::Display);
+        let mut title_lines = f.wrap(m.title.get(lang), 28.0, max_w, Weight::Display);
+        if title_lines.len() > 2 {
+            title_lines.truncate(2);
+            title_lines[1] = f.fit(&format!("{}…", title_lines[1]), 28.0, max_w, Weight::Display);
+        }
         let mut y = 16.0;
-        for line in title_lines.iter().take(2) {
+        for line in &title_lines {
             f.draw(line, left, y, 28.0, ui::alpha(ui::TEXT, title_a), Align::Left, Weight::Display);
             y += 32.0;
         }
@@ -1166,7 +1168,7 @@ impl App {
         if info_k > 0.01 {
             self.draw_info(&m, lang);
         }
-        let f = &self.fonts;
+        let f = &mut self.fonts;
         if hud > 0.0 {
             ui::gradient(rect(0.0, H - 40.0, W, 40.0), ui::alpha(ui::INK, 0.0), ui::alpha(ui::INK, 0.75 * hud));
             let b = crate::input::label_for;
@@ -1212,7 +1214,7 @@ impl App {
                 ((H - 44.0) * zoom).round() as i32,
             );
         }
-        let f = &self.fonts;
+        let f = &mut self.fonts;
         let x = x0 + 20.0;
         let width = PANEL_W - 40.0;
         let mut y = 20.0 - v.info_scroll;
@@ -1226,11 +1228,11 @@ impl App {
         let mut rows: Vec<(String, Vec<String>)> = Vec::new();
         rows.push((
             s(T::Authors, lang).into(),
-            m.authors.iter().flat_map(|a| f.wrap(a, 13.0, width, Weight::Text)).collect(),
+            m.authors.iter().flat_map(|author| f.wrap(author, 13.0, width, BODY)).collect(),
         ));
-        rows.push((s(T::License, lang).into(), vec![m.license_text()]));
+        rows.push((s(T::License, lang).into(), f.wrap(&m.license_text(), 13.0, width, BODY)));
         let source = m.source.trim_start_matches("https://").to_string();
-        rows.push((s(T::Source, lang).into(), f.wrap(&source, 11.0, width, Weight::Text)));
+        rows.push((s(T::Source, lang).into(), f.wrap(&source, 11.0, width, BODY)));
         rows.push((s(T::Size, lang).into(), vec![text::dimensions(m.stats.size)]));
         let anims = m.stats.animations.len();
         let figures: Vec<(T, String)> = [
@@ -1272,7 +1274,7 @@ impl App {
         y += figures.len().div_ceil(2) as f32 * 36.0 + 6.0;
         f.text(s(T::Changes, lang), x, y, 11.0, ui::FAINT, Align::Left);
         y += 15.0;
-        for line in f.wrap(m.changes.get(lang), 11.0, width, Weight::Text) {
+        for line in f.wrap(m.changes.get(lang), 11.0, width, BODY) {
             f.text(&line, x, y, 11.0, ui::MUTED, Align::Left);
             y += 15.0;
         }

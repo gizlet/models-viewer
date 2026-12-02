@@ -78,7 +78,7 @@ impl Hud {
         ];
     }
 
-    pub fn draw(&self, fonts: &Fonts, right: f32, bottom: f32, view_size: (i32, i32)) {
+    pub fn draw(&self, fonts: &mut Fonts, right: f32, bottom: f32, view_size: (i32, i32)) {
         let left = right - WIDTH;
         let top = bottom - HEIGHT;
         ui::panel(rect(left, top, WIDTH, HEIGHT), ui::alpha(ui::INK, 0.91));

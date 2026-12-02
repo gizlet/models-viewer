@@ -14,10 +14,11 @@ path = "src/main.rs"
 [features]
 # Gizlet OS: link Gizlet runtime 1's libraylib.so.600 (DRM, OpenGL ES 3)
 # instead of letting raylib-sys build a desktop raylib. See build.rs.
-gizlet-os = ["raylib-sys/nobuild"]
+gizlet-os = ["raylib-sys/nobuild", "rayui/gizlet-os"]
 
 [dependencies]
 raylib-sys = "6.0"
+rayui = { git = "https://github.com/gizlet/rayui.git", tag = "v0.1.1" }
 gltf = { version = "1.4", default-features = false, features = [
     "import",
     "utils",
@@ -33,9 +34,6 @@ meshopt-rs = { version = "0.1.2", features = ["experimental"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
-
-[dev-dependencies]
-ttf-parser = "0.25"
 
 [profile.release]
 lto = "thin"
