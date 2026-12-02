@@ -33,6 +33,7 @@ mod catalog;
 mod evdev;
 mod gpu;
 mod input;
+mod input_config;
 mod loader;
 mod math;
 mod perf;

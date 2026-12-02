@@ -60,6 +60,7 @@ On Windows, `.cargo/config.toml` links the C runtime statically, so the app need
 | Backspace or J | B | — | Back |
 | Q / E | L / R | Category | Previous or next model |
 | Z / C, mouse wheel | L2 / R2 | | Zoom |
+| R / F | Right stick up and down | | Zoom |
 | I | X | | Information panel |
 | U | Y | | Style |
 | Tab | Select | | Next animation |
@@ -67,11 +68,14 @@ On Windows, `.cargo/config.toml` links the C runtime statically, so the app need
 
 The mouse turns the model when dragged. Press Fn to leave on Gizlet OS. On a desktop, close the window.
 
+These are the default keys and controller buttons. Gizlet for Windows and macOS can change them, and the sticks' dead zones, under **Settings → Controllers**, and pass the change in `GIZLET_INPUT_CONFIG` as the [desktop input guide](https://github.com/gizlet/skill/blob/main/skills/gizlet-dev/references/desktop-input.md) describes.
+
 Hold L2 and press X (`Z` + `I` on desktop) to toggle the performance panel. It shows the recent frame rate and its cap, the slowest frame, average timing for CPU update and draw submission, presentation and frame pacing, and peak stage and shadow triangles. The frame-time graph keeps 48 frames and highlights those above 33.3 ms.
 
 | Variable | Effect |
 | --- | --- |
 | `GIZLET_LANG=en` | English (Simplified Chinese otherwise) |
+| `GIZLET_INPUT_CONFIG` | A Gizlet Launcher's key and controller mapping file; with it, `GIZLET_SWAP_AB` does not apply |
 | `GIZLET_SWAP_AB=1` | Swap A and B |
 | `GIZLET_SAVE_DIR` | Where the style, auto-rotate and last model are kept (`./save` otherwise) |
 | `MODELSVIEWER_WINDOW=WxH` | Desktop window size (960x720 by default) |
@@ -152,6 +156,7 @@ To publish a release, update the version in `gizlet.toml` and merge to `main`. A
 | `src/gpu.rs` | Shaders, uploads, the stage, the shadow and the styles, over rlgl |
 | `src/text.rs`, `src/ui.rs` | Strings in both languages, font atlases and drawing helpers |
 | `src/input.rs`, `src/evdev.rs` | Keyboard, mouse, gamepads and the handheld's buttons |
+| `src/input_config.rs`, `tests/desktop-input-*.json` | The Launchers' key and controller mapping, copied from [gizlet/skill](https://github.com/gizlet/skill/tree/main/skills/gizlet-dev/assets/desktop-input) with its shared test cases |
 | `src/catalog.rs`, `src/loader.rs`, `src/settings.rs` | The model catalog, background loading and saved settings |
 | `assets/` | The handheld models, their card pictures and the subset fonts |
 | `tools/models/`, `tools/fonts/` | The asset pipeline |

@@ -2,12 +2,16 @@
 //! OS, the handheld's own evdev devices, merged into one pad each frame.
 //! Adapted from The Little Prince.
 //!
-//! Keyboard: arrows or WASD move; Enter, Space or K is A; Backspace or J is
-//! B; I is X; U is Y; Q and E are L1 and R1; Z and C are L2 and R2; Esc or P
-//! is Start; Tab is Select. On the desktop, dragging with the mouse turns the
-//! model and the wheel zooms.
+//! Keys and controller buttons follow the mapping a Gizlet Launcher passes in
+//! `GIZLET_INPUT_CONFIG` ([`crate::input_config`]). By default arrows or WASD
+//! move; Enter, Space or K is A; Backspace or J is B; I is X; U is Y; Q and E
+//! are L1 and R1; Z and C are L2 and R2; R and F push the right stick up and
+//! down; Esc or P is Start; Tab is Select. On the desktop, dragging with the
+//! mouse turns the model and the wheel zooms.
 
-use raylib_sys::{self as ffi, GamepadAxis as Axis, GamepadButton as G, KeyboardKey as K};
+use crate::input_config::{self, InputConfig};
+use raylib_sys as ffi;
+use std::sync::OnceLock;
 
 /// A physical button. Face buttons are named by position, Nintendo style:
 /// A right, B bottom, X top, Y left.
@@ -60,47 +64,31 @@ impl RawPad {
     }
 }
 
-const KEYS: [(K, Button); 22] = [
-    (K::KEY_UP, Button::Up),
-    (K::KEY_W, Button::Up),
-    (K::KEY_DOWN, Button::Down),
-    (K::KEY_S, Button::Down),
-    (K::KEY_LEFT, Button::Left),
-    (K::KEY_A, Button::Left),
-    (K::KEY_RIGHT, Button::Right),
-    (K::KEY_D, Button::Right),
-    (K::KEY_SPACE, Button::A),
-    (K::KEY_ENTER, Button::A),
-    (K::KEY_K, Button::A),
-    (K::KEY_BACKSPACE, Button::B),
-    (K::KEY_J, Button::B),
-    (K::KEY_I, Button::X),
-    (K::KEY_U, Button::Y),
-    (K::KEY_Q, Button::L1),
-    (K::KEY_E, Button::R1),
-    (K::KEY_Z, Button::L2),
-    (K::KEY_C, Button::R2),
-    (K::KEY_ESCAPE, Button::Start),
-    (K::KEY_P, Button::Start),
-    (K::KEY_TAB, Button::Select),
+/// The Gizlet buttons in [`input_config::TARGETS`] order.
+const MAPPED: [Button; input_config::BUTTONS] = [
+    Button::Up,
+    Button::Down,
+    Button::Left,
+    Button::Right,
+    Button::A,
+    Button::B,
+    Button::X,
+    Button::Y,
+    Button::L1,
+    Button::R1,
+    Button::L2,
+    Button::R2,
+    Button::Select,
+    Button::Start,
+    Button::L3,
+    Button::R3,
 ];
 
-const PAD: [(G, Button); 14] = [
-    (G::GAMEPAD_BUTTON_LEFT_FACE_UP, Button::Up),
-    (G::GAMEPAD_BUTTON_LEFT_FACE_DOWN, Button::Down),
-    (G::GAMEPAD_BUTTON_LEFT_FACE_LEFT, Button::Left),
-    (G::GAMEPAD_BUTTON_LEFT_FACE_RIGHT, Button::Right),
-    (G::GAMEPAD_BUTTON_RIGHT_FACE_RIGHT, Button::A),
-    (G::GAMEPAD_BUTTON_RIGHT_FACE_DOWN, Button::B),
-    (G::GAMEPAD_BUTTON_RIGHT_FACE_UP, Button::X),
-    (G::GAMEPAD_BUTTON_RIGHT_FACE_LEFT, Button::Y),
-    (G::GAMEPAD_BUTTON_LEFT_TRIGGER_1, Button::L1),
-    (G::GAMEPAD_BUTTON_RIGHT_TRIGGER_1, Button::R1),
-    (G::GAMEPAD_BUTTON_LEFT_TRIGGER_2, Button::L2),
-    (G::GAMEPAD_BUTTON_RIGHT_TRIGGER_2, Button::R2),
-    (G::GAMEPAD_BUTTON_MIDDLE_LEFT, Button::Select),
-    (G::GAMEPAD_BUTTON_MIDDLE_RIGHT, Button::Start),
-];
+/// The Launcher's key and controller mapping, or the defaults.
+fn config() -> &'static InputConfig {
+    static CONFIG: OnceLock<InputConfig> = OnceLock::new();
+    CONFIG.get_or_init(InputConfig::load)
+}
 
 const DIRS: [Button; 4] = [Button::Up, Button::Down, Button::Left, Button::Right];
 const SHOULDERS: [Button; 2] = [Button::L1, Button::R1];
@@ -163,7 +151,7 @@ impl Controls {
             triggers: (0.0, 0.0),
             drag: (0.0, 0.0),
             wheel: 0.0,
-            swap_ab: std::env::var("GIZLET_SWAP_AB").is_ok_and(|v| v == "1"),
+            swap_ab: config().swap_ab(),
             scripted: Vec::new(),
             #[cfg(all(target_os = "linux", feature = "gizlet-os"))]
             evdev: crate::evdev::Evdev::default(),
@@ -173,13 +161,6 @@ impl Controls {
     #[cfg_attr(not(all(target_os = "linux", feature = "gizlet-os")), allow(unused_variables))]
     pub fn poll(&mut self, dt: f32, time: f64, zoom: f32) {
         let mut pad = RawPad::default();
-        unsafe {
-            for (k, b) in KEYS {
-                if ffi::IsKeyDown(k as i32) {
-                    pad.set(b);
-                }
-            }
-        }
         #[cfg(all(target_os = "linux", feature = "gizlet-os"))]
         let handheld = {
             self.evdev.poll(time);
@@ -187,43 +168,28 @@ impl Controls {
         };
         #[cfg(not(all(target_os = "linux", feature = "gizlet-os")))]
         let handheld = false;
-        if !handheld {
-            unsafe {
-                for g in 0..4 {
-                    if !ffi::IsGamepadAvailable(g) {
-                        continue;
-                    }
-                    for (gb, b) in PAD {
-                        if ffi::IsGamepadButtonDown(g, gb as i32) {
-                            pad.set(b);
-                        }
-                    }
-                    for (slot, axis) in [
-                        Axis::GAMEPAD_AXIS_LEFT_X,
-                        Axis::GAMEPAD_AXIS_LEFT_Y,
-                        Axis::GAMEPAD_AXIS_RIGHT_X,
-                        Axis::GAMEPAD_AXIS_RIGHT_Y,
-                    ]
-                    .into_iter()
-                    .enumerate()
-                    {
-                        pad.merge_axis(slot, ffi::GetGamepadAxisMovement(g, axis as i32));
-                    }
-                    for (slot, axis) in [(4, Axis::GAMEPAD_AXIS_LEFT_TRIGGER), (5, Axis::GAMEPAD_AXIS_RIGHT_TRIGGER)] {
-                        // raylib reports triggers in -1..1, released at -1.
-                        pad.merge_axis(slot, (ffi::GetGamepadAxisMovement(g, axis as i32) + 1.0) * 0.5);
-                    }
-                }
+        // The handheld's own devices replace raylib's view of the same gamepad.
+        let mapped = config().resolve(&input_config::read_raylib(!handheld));
+        for (b, down) in MAPPED.into_iter().zip(mapped.buttons) {
+            if down {
+                pad.set(b);
             }
         }
+        for (s, (x, y)) in mapped.raw.into_iter().enumerate() {
+            pad.merge_axis(2 * s, x);
+            pad.merge_axis(2 * s + 1, y);
+        }
+        pad.merge_axis(4, mapped.triggers[0]);
+        pad.merge_axis(5, mapped.triggers[1]);
         if self.swap_ab {
             pad.buttons.swap(Button::A as usize, Button::B as usize);
         }
         for b in &self.scripted {
             pad.set(*b);
         }
-        self.stick = shaped(pad.axes[0], pad.axes[1], 0.2);
-        self.look = shaped(pad.axes[2], pad.axes[3], 0.18);
+        let [left, right] = config().deadzone;
+        self.stick = shaped(pad.axes[0], pad.axes[1], left);
+        self.look = shaped(pad.axes[2], pad.axes[3], right);
         self.triggers = (pad.axes[4], pad.axes[5]);
         let (x, y) = (pad.axes[0], pad.axes[1]);
         if y < -0.6 {
@@ -304,8 +270,7 @@ impl Controls {
 }
 
 fn swapped() -> bool {
-    static SWAP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *SWAP.get_or_init(|| std::env::var("GIZLET_SWAP_AB").is_ok_and(|v| v == "1"))
+    config().swap_ab()
 }
 
 /// The label printed on the button that does `b`'s job, after the A/B swap.
