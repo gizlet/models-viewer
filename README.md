@@ -55,19 +55,19 @@ On Windows, `.cargo/config.toml` links the C runtime statically, so the app need
 | Keys | Button | Gallery | Viewer |
 | --- | --- | --- | --- |
 | Arrows or WASD | D-pad / stick | Choose | Turn and tilt |
-| Enter, Space or K | A | View | Auto-rotate on or off |
+| Space, Enter or K | A | View | Auto-rotate on or off |
 | Backspace or J | B | — | Back |
 | Q / E | L / R | Category | Previous or next model |
 | Z / C, mouse wheel | L2 / R2 | | Zoom |
 | R / F | Right stick up and down | | Zoom |
 | I | X | | Information panel |
 | U | Y | | Style |
-| Tab | Select | | Next animation |
-| Esc or P | Start | About | Reset the view |
+| O | Select | | Next animation |
+| P | Start | About | Reset the view |
 
 The mouse turns the model when dragged. Press Fn to leave on Gizlet OS. On a desktop, close the window.
 
-These are the default keys and controller buttons. Gizlet for Windows and macOS can change them, and the sticks' dead zones, under **Settings → Controllers**, and pass the change in `GIZLET_INPUT_CONFIG` as the [desktop input guide](https://github.com/gizlet/skill/blob/main/skills/gizlet-dev/references/desktop-input.md) describes.
+These are the default keys and controller buttons from [gizlet/device-input](https://github.com/gizlet/device-input). Escape, Tab, F1–F12 and modifier keys are reserved for the system and are never bound. Gizlet for Windows and macOS can change them, and the sticks' dead zones, under **Settings → Controllers**, and pass the change in `GIZLET_INPUT_CONFIG` as the [input guide](https://github.com/gizlet/skill/blob/main/skills/gizlet-dev/references/desktop-input.md) describes.
 
 Hold L2 and press X (`Z` + `I` on desktop) to toggle the performance panel. It shows the recent frame rate and its cap, the slowest frame, average timing for CPU update and draw submission, presentation and frame pacing, and peak stage and shadow triangles. The frame-time graph keeps 48 frames and highlights those above 33.3 ms.
 
@@ -111,12 +111,12 @@ A target the host cannot build fails before anything is built. To try a package,
 
 ## Run on Gizlet OS
 
-On the device the app links Gizlet runtime 1's `libraylib.so.600`, built for DRM with OpenGL ES 3.0, and reads the handheld's buttons from evdev. Install Python 3.11 or newer (or point `PYTHON` at one), [zig](https://ziglang.org) 0.17.1 and the Rust `aarch64-unknown-linux-gnu` target, and build runtime 1's raylib in [gizlet/os](https://github.com/gizlet/os) at the revision CI pins, `3f37329e22f0c1052c000d79c960bd243a46e3b2`, with `bazel build --config=r36s //runtime:raylib`. The package builds on macOS or Linux; zig cross-compiles and links it.
+On the device the app links Gizlet runtime 1's `libraylib.so.600`, built for DRM with OpenGL ES 3.0, and reads the handheld's buttons from evdev through `gizlet-device-input`. Install Python 3.11 or newer (or point `PYTHON` at one), [zig](https://ziglang.org) 0.17.1 and the Rust `aarch64-unknown-linux-gnu` target, and build runtime 1's raylib in [gizlet/os](https://github.com/gizlet/os) at the revision CI pins, `3f37329e22f0c1052c000d79c960bd243a46e3b2`, with `bazel build --config=r36s //runtime:raylib`. The package builds on macOS or Linux; zig cross-compiles and links it.
 
 ```sh
 GIZLET_RAYLIB_LIB=/path/to/folder/with/libraylib.so ./scripts/dev.sh package
-scp dist/io.gizlet.modelsviewer-0.4.2-aarch64-unknown-linux-gnu-lite.gzl root@DEVICE:/tmp/
-ssh root@DEVICE 'gizlet install /tmp/io.gizlet.modelsviewer-0.4.2-aarch64-unknown-linux-gnu-lite.gzl'
+scp dist/io.gizlet.modelsviewer-0.4.3-aarch64-unknown-linux-gnu-lite.gzl root@DEVICE:/tmp/
+ssh root@DEVICE 'gizlet install /tmp/io.gizlet.modelsviewer-0.4.3-aarch64-unknown-linux-gnu-lite.gzl'
 ```
 
 The package is about 21 MB: the app is 1.8 MB, and the models and their pictures make up the rest. Models are read and decoded on a worker thread, so the interface keeps moving while one loads. Only one model is held in memory at a time.
@@ -155,16 +155,15 @@ After the tests and all four `.gzl` builds pass, every push to `main` publishes 
 | `src/anim.rs` | Sampling clips, cross-fades, world and joint matrices |
 | `src/gpu.rs` | Shaders, uploads, the stage, the shadow and the styles, over rlgl |
 | `src/text.rs`, `src/ui.rs` | Strings in both languages, rayui text layout and drawing helpers |
-| `src/input.rs`, `src/evdev.rs` | Keyboard, mouse, gamepads and the handheld's buttons |
-| `src/input_config.rs`, `tests/desktop-input-*.json` | The Launchers' key and controller mapping, copied from [gizlet/skill](https://github.com/gizlet/skill/tree/main/skills/gizlet-dev/assets/desktop-input) with its shared test cases |
+| `src/input.rs` | Keyboard, mouse, gamepads and handheld buttons through [gizlet-device-input](https://github.com/gizlet/device-input) |
 | `src/catalog.rs`, `src/loader.rs`, `src/settings.rs` | The model catalog, background loading and saved settings |
 | `assets/` | The handheld models and their card pictures |
 | `tools/models/` | The model asset pipeline |
 | `scripts/` | Development, packaging, the zig cross-compiler wrapper and the static MSVC runtime for raylib |
 | `.cargo/config.toml` | Static C runtime for Windows builds |
 
-The evdev reader, the zig wrapper, the packer and the Windows runtime settings come from [The Little Prince](https://github.com/gizlet/little-prince).
+The zig wrapper, the packer and the Windows runtime settings come from [The Little Prince](https://github.com/gizlet/little-prince).
 
 ## License
 
-The code is MIT. The models keep their own licenses, CC0 1.0 or CC BY 4.0, listed in [ASSETS.md](ASSETS.md). The packages also include rayui's MIT notice and the SIL Open Font License and Apache 2.0 notices for its embedded fallback fonts.
+The code is MIT. The models keep their own licenses, CC0 1.0 or CC BY 4.0, listed in [ASSETS.md](ASSETS.md). The packages also include the MIT notices for `rayui` and `gizlet-device-input` and the SIL Open Font License and Apache 2.0 notices for `rayui`'s embedded fallback fonts.

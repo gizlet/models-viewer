@@ -241,6 +241,7 @@ impl Fonts {
             [&model.title.en, &model.title.zh, &model.changes.en, &model.changes.zh, &model.collection, &model.source]
                 .into_iter()
                 .chain(&model.authors)
+                .chain(&model.licenses)
                 .chain(&model.stats.animations)
                 .map(String::as_str)
         });
