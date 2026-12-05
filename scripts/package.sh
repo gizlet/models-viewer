@@ -71,5 +71,8 @@ for target in "$@"; do
         "$python" -c 'import json, pathlib, sys; print(next(pathlib.Path(p["manifest_path"]).parent.as_posix() for p in json.load(sys.stdin)["packages"] if p["name"] == "rayui"))')
     cp "$rayui_dir/LICENSE" "$out/licenses/rayui-MIT.txt"
     cp "$rayui_dir"/fonts/*.txt "$out/licenses/"
+    input_dir=$(cargo metadata --locked --format-version 1 --filter-platform "$target" |
+        "$python" -c 'import json, pathlib, sys; print(next(pathlib.Path(p["manifest_path"]).parent.as_posix() for p in json.load(sys.stdin)["packages"] if p["name"] == "gizlet-device-input"))')
+    cp "$input_dir/LICENSE" "$out/licenses/gizlet-device-input-MIT.txt"
     "$python" scripts/pack.py "$out" "$target"
 done

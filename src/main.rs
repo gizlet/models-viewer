@@ -6,7 +6,8 @@
 //!
 //! Environment:
 //! - `GIZLET_LANG=en`: English (Simplified Chinese otherwise).
-//! - `GIZLET_SWAP_AB=1`: swap the A and B buttons.
+//! - `GIZLET_INPUT_CONFIG`: path to a Gizlet Launcher key and controller mapping file.
+//! - `GIZLET_SWAP_AB=1`: swap the controllers' A and B buttons (ignored when `GIZLET_INPUT_CONFIG` is set).
 //! - `GIZLET_SAVE_DIR`: where settings are kept (`./save` otherwise).
 //! - `MODELSVIEWER_WINDOW=WxH`: the desktop window size (960x720 by default).
 //! - `MODELSVIEWER_MSAA=0/1`: multisampling off/on (off on Gizlet OS by default).
@@ -29,11 +30,8 @@
 mod anim;
 mod app;
 mod catalog;
-#[cfg(all(target_os = "linux", feature = "gizlet-os"))]
-mod evdev;
 mod gpu;
 mod input;
-mod input_config;
 mod loader;
 mod math;
 mod perf;
