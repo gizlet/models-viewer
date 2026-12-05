@@ -141,7 +141,7 @@ The Store and package icon is an original brass M on a gallery backdrop. Regener
 
 Pull requests are checked by commenting `/ci`, which gizlet-bot posts when a pull request opens or changes. CI runs `./scripts/dev.sh test` and packages the app on Gizlet OS (ARM64 Linux), Windows and macOS runners, and reports the `CI` check once every platform has packaged.
 
-To publish a release, update the version in `gizlet.toml` and merge to `main`. After the tests and all four `.gzl` builds pass, CI creates `v<version>`, publishes the GitHub Release with every package and waits for the Gizlet Store checks. A merge with an unchanged version only runs the checks. To retry a release, run the workflow on its `v<version>` tag.
+After the tests and all four `.gzl` builds pass, every push to `main` publishes a GitHub pre-release tagged `v<version>-dev.<run number>` to the Gizlet Store's dev channel. To publish to stable, push the tag `v<version>` on a commit in `main` whose `gizlet.toml` declares that version. Then raise the plain `version` in a pull request. To retry, rerun the latest build on `main` for dev, or run CI on the tag for stable.
 
 ## Layout
 
