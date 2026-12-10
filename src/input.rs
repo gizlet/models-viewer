@@ -107,7 +107,7 @@ impl Controls {
     }
 
     pub fn poll(&mut self, dt: f32, time: f64, zoom: f32) {
-        let frame = self.input.read(time, false);
+        let frame = self.input.read(time);
         self.update(&frame, dt);
         unsafe {
             self.drag = if ffi::IsMouseButtonDown(ffi::MouseButton::MOUSE_BUTTON_LEFT as i32) {
