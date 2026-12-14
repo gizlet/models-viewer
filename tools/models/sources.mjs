@@ -3,6 +3,7 @@
 // sources, checks each license at the source and writes assets/models/.
 
 export const REVISIONS = {
+  gizlet: '79fdc12882b5897840ed5c2231e9ec7f8987ac4c',
   khronos: 'e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea',
   kaykitAdventurers: '672074b73ba276876a19e8816ecdc5241817ab47',
   kaykitSkeletons: '15b62b9bad122f72926c10fb14d622c73819fa54',
@@ -21,6 +22,23 @@ export const CATEGORIES = [
 ];
 
 const ADVENTURER_ANIMS = ['Idle', 'Walking_A', 'Running_A', 'Jump_Full_Short', 'Cheer', 'Dodge_Forward', 'Death_A'];
+
+const WINDBELL_PEOPLE = { contributors: ['VRoid Project / pixiv'] };
+
+function gizlet(id, en, zh, { folder = 'characters', category = 'characters', contributors = [] } = {}) {
+  const raw = `https://raw.githubusercontent.com/gizlet/models/${REVISIONS.gizlet}`;
+  const glb = `${folder}/${id}/model.glb`;
+  return {
+    id,
+    en,
+    zh,
+    category,
+    source: { kind: 'glb', url: `${raw}/${glb}`, glb },
+    license: { kind: 'gizlet', url: `${raw}/LICENSE`, catalog: `${raw}/catalog.json`, authors: ['Gizlet', ...contributors] },
+    page: `https://github.com/gizlet/models/tree/${REVISIONS.gizlet}/${folder}/${id}`,
+    collection: 'Gizlet Models',
+  };
+}
 
 function kaykit(pack, file, en, zh, { drop = [], anims = [] } = {}) {
   const repo =
@@ -135,6 +153,12 @@ export const MODELS = [
     anims: ['Idle', 'Skeletons_Awaken_Floor', 'Walking_D_Skeletons', 'Spellcasting', 'Spellcast_Summon', 'Cheer', 'Death_C_Skeletons'],
   }),
 
+  gizlet('shared-head', 'Shared Head', '通用头部白模'),
+  gizlet('ribbon', 'Ribbon', '缎带少女'),
+  gizlet('courier', 'Wind Courier', '听风旅人', WINDBELL_PEOPLE),
+  gizlet('minnow', 'Minnow', '小满', WINDBELL_PEOPLE),
+  gizlet('skipper', 'Skipper', '船长妈妈', WINDBELL_PEOPLE),
+
   khronos('Fox', 'Fox', '狐狸', 'animals'),
   khronos('BarramundiFish', 'Barramundi', '尖吻鲈', 'animals'),
   polyhaven('street_rat', 'Street Rat', '街头老鼠', 'animals'),
@@ -176,6 +200,7 @@ export const MODELS = [
   nvidia('powerTool_drill_b01', 'Cordless Drill', '电钻', 'gadgets'),
   nvidia('ppe_helmet_hardHat_a01', 'Hard Hat', '安全帽', 'gadgets'),
   nvidia('equipment_bench_vise_a01', 'Bench Vise', '台虎钳', 'gadgets'),
+  gizlet('wing', 'Whale Wing', '鲸尾翼', { folder: 'props', category: 'gadgets' }),
 
   khronos('Avocado', 'Avocado', '牛油果', 'food'),
   khronos('MandarinOrange', 'Mandarin Orange', '橘子', 'food', { gltf: 'MandarinOrange.gltf' }),

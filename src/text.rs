@@ -5,6 +5,8 @@ pub use rayui::platform::fonts::Weight;
 use rayui::{paint::Painter, platform::fonts, theme::Theme};
 
 pub const BODY: Weight = Weight::Bold;
+pub const TITLE_SIZE: f32 = 28.0;
+pub const INFO_TITLE_SIZE: f32 = 22.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Lang {
@@ -249,6 +251,17 @@ impl Fonts {
         let mut painter = Painter::new(fonts::Fonts::new(seed), Theme::default());
         painter.dpi *= zoom;
         painter.scale = 1.0;
+        for size in [TITLE_SIZE, INFO_TITLE_SIZE] {
+            for label in [T::AppName, T::AboutTitle] {
+                painter.prewarm_text(s(label, Lang::Zh), size, Weight::Display);
+                painter.prewarm_text(s(label, Lang::En), size, Weight::Display);
+            }
+            for model in &catalog.models {
+                painter.prewarm_text(&model.title.zh, size, Weight::Display);
+                painter.prewarm_text(&model.title.en, size, Weight::Display);
+            }
+            painter.prewarm_text("…", size, Weight::Display);
+        }
         Fonts(painter)
     }
 
@@ -291,6 +304,25 @@ pub fn check_catalog_font_layout() {
     use raylib_sys as ffi;
 
     let catalog = crate::catalog::Catalog::load(&crate::catalog::assets_dir()).unwrap();
+    for zoom in [1.0, 1.5, 2.0] {
+        let mut titles = Fonts::new(zoom, &catalog);
+        titles.begin_frame();
+        for size in [TITLE_SIZE, INFO_TITLE_SIZE] {
+            let pixels = (size * titles.0.dpi).round() as u32;
+            let font = titles.0.fonts.face(Weight::Display, pixels);
+            let rendered = catalog.models.iter().flat_map(|model| [model.title.zh.as_str(), model.title.en.as_str()]);
+            for title in rendered.chain([s(T::AppName, Lang::Zh), s(T::AboutTitle, Lang::Zh), "…"]) {
+                for character in title.chars() {
+                    let codepoint = character as i32;
+                    assert_eq!(
+                        unsafe { ffi::GetGlyphInfo(font, codepoint) }.value,
+                        codepoint,
+                        "missing {character:?} at {pixels}px on the first frame"
+                    );
+                }
+            }
+        }
+    }
     let mut fonts = Fonts::new(1.0, &catalog);
     let mut inputs = vec![(BODY, "▶ …"), (BODY, "作者 Gabriel Radić (© 2020 Google LLC)")];
     for label in ALL {

@@ -1132,14 +1132,14 @@ impl App {
         let f = &mut self.fonts;
         let left = 24.0;
         let max_w = W - PANEL_W * info_k - 2.0 * left - 70.0;
-        let mut title_lines = f.wrap(m.title.get(lang), 28.0, max_w, Weight::Display);
+        let mut title_lines = f.wrap(m.title.get(lang), text::TITLE_SIZE, max_w, Weight::Display);
         if title_lines.len() > 2 {
             title_lines.truncate(2);
-            title_lines[1] = f.fit(&format!("{}…", title_lines[1]), 28.0, max_w, Weight::Display);
+            title_lines[1] = f.fit(&format!("{}…", title_lines[1]), text::TITLE_SIZE, max_w, Weight::Display);
         }
         let mut y = 16.0;
         for line in &title_lines {
-            f.draw(line, left, y, 28.0, ui::alpha(ui::TEXT, title_a), Align::Left, Weight::Display);
+            f.draw(line, left, y, text::TITLE_SIZE, ui::alpha(ui::TEXT, title_a), Align::Left, Weight::Display);
             y += 32.0;
         }
         let byline = format!("{}  ·  {}", m.collection, m.license_text());
@@ -1247,8 +1247,8 @@ impl App {
         .into_iter()
         .filter(|(label, _)| !(*label == T::Joints && m.stats.joints == 0))
         .collect();
-        for line in f.wrap(m.title.get(lang), 22.0, width, Weight::Display) {
-            f.draw(&line, x, y, 22.0, ui::TEXT, Align::Left, Weight::Display);
+        for line in f.wrap(m.title.get(lang), text::INFO_TITLE_SIZE, width, Weight::Display) {
+            f.draw(&line, x, y, text::INFO_TITLE_SIZE, ui::TEXT, Align::Left, Weight::Display);
             y += 26.0;
         }
         f.text(&category, x, y + 2.0, 13.0, ui::SUN, Align::Left);

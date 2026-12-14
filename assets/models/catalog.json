@@ -315,6 +315,190 @@
       }
     },
     {
+      "id": "shared-head",
+      "title": {
+        "en": "Shared Head",
+        "zh-CN": "通用头部白模"
+      },
+      "category": "characters",
+      "collection": "Gizlet Models",
+      "authors": [
+        "Gizlet"
+      ],
+      "licenses": [
+        "CC0-1.0"
+      ],
+      "source": "https://github.com/gizlet/models/tree/79fdc12882b5897840ed5c2231e9ec7f8987ac4c/characters/shared-head",
+      "changes": {
+        "en": "Repacked for the gallery.",
+        "zh-CN": "为展馆重新打包。"
+      },
+      "stats": {
+        "triangles": 7024,
+        "vertices": 3859,
+        "materials": 5,
+        "textures": 0,
+        "joints": 0,
+        "animations": [],
+        "bytes": 139000,
+        "size": [
+          0.431,
+          0.611,
+          0.389
+        ]
+      }
+    },
+    {
+      "id": "ribbon",
+      "title": {
+        "en": "Ribbon",
+        "zh-CN": "缎带少女"
+      },
+      "category": "characters",
+      "collection": "Gizlet Models",
+      "authors": [
+        "Gizlet"
+      ],
+      "licenses": [
+        "CC0-1.0"
+      ],
+      "source": "https://github.com/gizlet/models/tree/79fdc12882b5897840ed5c2231e9ec7f8987ac4c/characters/ribbon",
+      "changes": {
+        "en": "Repacked for the gallery.",
+        "zh-CN": "为展馆重新打包。"
+      },
+      "stats": {
+        "triangles": 13204,
+        "vertices": 7315,
+        "materials": 17,
+        "textures": 0,
+        "joints": 0,
+        "animations": [],
+        "bytes": 268620,
+        "size": [
+          0.565,
+          0.694,
+          0.469
+        ]
+      }
+    },
+    {
+      "id": "courier",
+      "title": {
+        "en": "Wind Courier",
+        "zh-CN": "听风旅人"
+      },
+      "category": "characters",
+      "collection": "Gizlet Models",
+      "authors": [
+        "Gizlet",
+        "VRoid Project / pixiv"
+      ],
+      "licenses": [
+        "CC0-1.0"
+      ],
+      "source": "https://github.com/gizlet/models/tree/79fdc12882b5897840ed5c2231e9ec7f8987ac4c/characters/courier",
+      "changes": {
+        "en": "Repacked for the gallery; textures reduced from 2048 px to at most 512 px.",
+        "zh-CN": "为展馆重新打包；贴图从 2048 像素缩小到不超过 512 像素。"
+      },
+      "stats": {
+        "triangles": 6500,
+        "vertices": 4043,
+        "materials": 1,
+        "textures": 1,
+        "joints": 15,
+        "animations": [
+          "Glide",
+          "Joy",
+          "Land",
+          "Listen",
+          "Look up",
+          "On the pier",
+          "Run",
+          "Sea breeze"
+        ],
+        "bytes": 371396,
+        "size": [
+          0.725,
+          1.485,
+          0.594
+        ]
+      }
+    },
+    {
+      "id": "minnow",
+      "title": {
+        "en": "Minnow",
+        "zh-CN": "小满"
+      },
+      "category": "characters",
+      "collection": "Gizlet Models",
+      "authors": [
+        "Gizlet",
+        "VRoid Project / pixiv"
+      ],
+      "licenses": [
+        "CC0-1.0"
+      ],
+      "source": "https://github.com/gizlet/models/tree/79fdc12882b5897840ed5c2231e9ec7f8987ac4c/characters/minnow",
+      "changes": {
+        "en": "Repacked for the gallery; textures reduced from 1312 px to at most 512 px.",
+        "zh-CN": "为展馆重新打包；贴图从 1312 像素缩小到不超过 512 像素。"
+      },
+      "stats": {
+        "triangles": 5212,
+        "vertices": 3319,
+        "materials": 1,
+        "textures": 1,
+        "joints": 8,
+        "animations": [
+          "ControlsAction"
+        ],
+        "bytes": 256760,
+        "size": [
+          0.692,
+          1.294,
+          0.656
+        ]
+      }
+    },
+    {
+      "id": "skipper",
+      "title": {
+        "en": "Skipper",
+        "zh-CN": "船长妈妈"
+      },
+      "category": "characters",
+      "collection": "Gizlet Models",
+      "authors": [
+        "Gizlet",
+        "VRoid Project / pixiv"
+      ],
+      "licenses": [
+        "CC0-1.0"
+      ],
+      "source": "https://github.com/gizlet/models/tree/79fdc12882b5897840ed5c2231e9ec7f8987ac4c/characters/skipper",
+      "changes": {
+        "en": "Repacked for the gallery; textures reduced from 1402 px to at most 512 px.",
+        "zh-CN": "为展馆重新打包；贴图从 1402 像素缩小到不超过 512 像素。"
+      },
+      "stats": {
+        "triangles": 4390,
+        "vertices": 2689,
+        "materials": 1,
+        "textures": 1,
+        "joints": 15,
+        "animations": [],
+        "bytes": 213264,
+        "size": [
+          0.797,
+          1.93,
+          0.419
+        ]
+      }
+    },
+    {
       "id": "khronos-fox",
       "title": {
         "en": "Fox",
@@ -1624,6 +1808,42 @@
           0.324,
           0.18,
           0.233
+        ]
+      }
+    },
+    {
+      "id": "wing",
+      "title": {
+        "en": "Whale Wing",
+        "zh-CN": "鲸尾翼"
+      },
+      "category": "gadgets",
+      "collection": "Gizlet Models",
+      "authors": [
+        "Gizlet"
+      ],
+      "licenses": [
+        "CC0-1.0"
+      ],
+      "source": "https://github.com/gizlet/models/tree/79fdc12882b5897840ed5c2231e9ec7f8987ac4c/props/wing",
+      "changes": {
+        "en": "Repacked for the gallery.",
+        "zh-CN": "为展馆重新打包。"
+      },
+      "stats": {
+        "triangles": 316,
+        "vertices": 520,
+        "materials": 1,
+        "textures": 0,
+        "joints": 1,
+        "animations": [
+          "Bank"
+        ],
+        "bytes": 34036,
+        "size": [
+          3.728,
+          0.646,
+          1.359
         ]
       }
     },

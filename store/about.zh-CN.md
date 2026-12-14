@@ -1,4 +1,6 @@
-挑一件展品，拿到眼前慢慢看。可以先拉近飞行头盔，看看护目镜的细节，再去找狐狸，按 Select 切换它的动作。展馆里共有七个分类、61 件模型。
+挑一件展品，拿到眼前慢慢看。可以先拉近飞行头盔，看看护目镜的细节，再去找狐狸，按 Select 切换它的动作。展馆里共有七个分类、67 件模型。
+
+进入「角色」，用 L 和 R 在「通用头部白模」和「缎带少女」之间切换。两者共用一张脸，可以转到侧面，看看发型、眼睛和眼镜怎样改变人物的气质。《风铃屿》的听风旅人、小满和船长妈妈也在这里，鲸尾翼收在「器物」里。
 
 ## 展品
 
@@ -14,4 +16,4 @@
 
 ## 致谢
 
-模型来自 Kay Lousberg（KayKit）、Khronos 示例模型的作者们、Poly Haven 的艺术家、Google Research（Scanned Objects）和 NVIDIA（SimReady，由 codepawl 转换为 glTF）。完整的作者和改动列表在应用内和仓库的 `ASSETS.md` 中。界面字体为 Inter、Space Grotesk 和 Noto Sans SC（SIL Open Font License）。应用代码以 MIT 许可开源。
+模型来自 Gizlet、VRoid Project / pixiv、Kay Lousberg（KayKit）、Khronos 示例模型的作者们、Poly Haven 的艺术家、Google Research（Scanned Objects）和 NVIDIA（SimReady，由 codepawl 转换为 glTF）。完整的作者和改动列表在应用内和仓库的 `ASSETS.md` 中。界面字体为 Inter、Space Grotesk 和 Noto Sans SC（SIL Open Font License）。应用代码以 MIT 许可开源。

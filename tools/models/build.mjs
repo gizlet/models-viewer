@@ -46,8 +46,9 @@ const LICENSES = {
   'CC0-1.0': 'https://creativecommons.org/publicdomain/zero/1.0/',
   'CC-BY-4.0': 'https://creativecommons.org/licenses/by/4.0/',
 };
+const CC0_SHA256 = '05d9f1a0af61535887a399e161c9d14d1f898043b61d05fe4854ed8c6460179c';
 // What the app's loader reads beyond core glTF; anything else required fails the build.
-const SUPPORTED_REQUIRED = new Set(['KHR_texture_transform', 'KHR_materials_emissive_strength']);
+const SUPPORTED_REQUIRED = new Set(['KHR_texture_transform', 'KHR_materials_emissive_strength', 'KHR_materials_unlit']);
 // Decoded or converted here, so the copies do not carry them.
 const STRIPPED = [
   'KHR_draco_mesh_compression',
@@ -65,7 +66,6 @@ const DEFAULT_TRIANGLES = 16000;
 
 const args = process.argv.slice(2);
 const update = args.includes('--update');
-const only = args.filter((arg) => !arg.startsWith('--'));
 const lock = JSON.parse(await readFile(LOCK, 'utf8').catch(() => '{}'));
 
 await MeshoptDecoder.ready;
@@ -97,6 +97,29 @@ async function download(url) {
 
 const downloadJson = async (url) => JSON.parse((await download(url)).toString('utf8'));
 
+let gizletCatalog;
+
+async function readGizletCatalog(license) {
+  const [text, catalog] = await Promise.all([download(license.url), downloadJson(license.catalog)]);
+  const licenseHash = sha256(text.toString('utf8').trim().replace(/\s+/g, ' '));
+  return { licenseHash, models: catalog?.models };
+}
+
+export function verifyGizlet({ id, source, license }, { licenseHash, models }, glbHash) {
+  if (licenseHash !== CC0_SHA256) {
+    throw new Error(`${license.url}: expected the complete CC0-1.0 license`);
+  }
+  if (!Array.isArray(models)) throw new Error(`${license.catalog}: missing models array`);
+  const matches = models.filter((entry) => entry?.id === id || entry?.glb === source.glb);
+  const [entry] = matches;
+  if (matches.length !== 1 || entry.id !== id || entry.glb !== source.glb) {
+    throw new Error(`${id}: expected one catalog entry for ${source.glb}`);
+  }
+  if (entry.license !== 'CC0-1.0') throw new Error(`${id}: catalog license is ${entry.license}, expected CC0-1.0`);
+  const expected = typeof entry.sha256 === 'string' ? entry.sha256 : entry.sha256?.glb;
+  if (!expected || glbHash !== expected) throw new Error(`${id}: GLB does not match the catalog SHA-256`);
+}
+
 async function readGltf(url, json) {
   const resources = {};
   for (const item of [...(json.buffers ?? []), ...(json.images ?? [])]) {
@@ -108,7 +131,13 @@ async function readGltf(url, json) {
 }
 
 async function load(model) {
-  const { source } = model;
+  const { source, license } = model;
+  if (license.kind === 'gizlet') {
+    gizletCatalog ??= readGizletCatalog(license);
+    const [data, catalog] = await Promise.all([download(source.url), gizletCatalog]);
+    verifyGizlet(model, catalog, lock[source.url]);
+    return io.readBinary(new Uint8Array(data));
+  }
   if (source.kind === 'glb') return io.readBinary(new Uint8Array(await download(source.url)));
   if (source.kind === 'gltf') return readGltf(source.url, await downloadJson(source.url));
   if (source.kind === 'polyhaven') {
@@ -143,6 +172,9 @@ async function load(model) {
 
 async function credits(model) {
   const { license } = model;
+  if (license.kind === 'gizlet') {
+    return { authors: license.authors, licenses: ['CC0-1.0'] };
+  }
   if (license.kind === 'kaykit') {
     const text = (await download(license.url)).toString('utf8');
     if (!text.includes('creativecommons.org/publicdomain/zero/1.0')) throw new Error(`${model.id}: KayKit license is not CC0`);
@@ -270,10 +302,10 @@ function rotateZUp(doc) {
   }
 }
 
-async function prepare(model) {
+export async function prepare(model, doc) {
   const notes = [];
-  const doc = await load(model);
   const root = doc.getRoot();
+  if (model.license.kind === 'gizlet') notes.push(['repacked for the gallery', '为展馆重新打包']);
   if (model.source.kind === 'fuel') notes.push(['converted from OBJ', '从 OBJ 转换']);
   if (model.source.kind === 'gltf' || model.source.kind === 'polyhaven') notes.push(['packed into one GLB', '打包为单个 GLB']);
   if (model.drop?.length) {
@@ -300,7 +332,8 @@ async function prepare(model) {
   if (used.includes('KHR_texture_basisu')) throw new Error(`${model.id}: KTX2 textures cannot be read on the handheld`);
   await doc.transform(uninstance(), dequantize());
   if (used.includes('KHR_materials_pbrSpecularGlossiness')) await doc.transform(metalRough());
-  await doc.transform(dedup(), prune(), weld());
+  const keepAttributes = used.includes('KHR_materials_unlit');
+  await doc.transform(dedup(), prune({ keepAttributes }), weld());
 
   const skinned = root.listSkins().length > 0;
   const animated = root.listAnimations().length > 0;
@@ -321,7 +354,7 @@ async function prepare(model) {
   // Resampling gives every sampler its own copy of the keyframe times; dedup shares them again.
   if (animated) await doc.transform(resample({ tolerance: 1e-3 }), dedup());
   await shrinkTextures(doc, notes);
-  await doc.transform(prune(), unpartition());
+  await doc.transform(prune({ keepAttributes }), unpartition());
   for (const ext of root.listExtensionsUsed()) if (STRIPPED.includes(ext.extensionName)) ext.dispose();
   const required = root.listExtensionsRequired().map((ext) => ext.extensionName);
   const unsupported = required.filter((name) => !SUPPORTED_REQUIRED.has(name));
@@ -349,7 +382,8 @@ async function prepare(model) {
 }
 
 async function build(model) {
-  const [{ glb, notes, stats }, credit] = await Promise.all([prepare(model), credits(model)]);
+  const prepared = load(model).then((doc) => prepare(model, doc));
+  const [{ glb, notes, stats }, credit] = await Promise.all([prepared, credits(model)]);
   await writeFile(path.join(OUT, `${model.id}.glb`), glb);
   const sentence = (text) => text[0].toUpperCase() + text.slice(1);
   const changes = {
@@ -407,6 +441,7 @@ function assetsMarkdown(entries) {
     '',
     '## Sources',
     '',
+    `- [Gizlet Models](https://github.com/gizlet/models/tree/${REVISIONS.gizlet}) at \`${REVISIONS.gizlet}\`, CC0 1.0 as specified in \`LICENSE\` and the selected entries in \`catalog.json\`.`,
     `- Khronos glTF Sample Assets at \`${REVISIONS.khronos}\`; each model's \`metadata.json\` lists its authors and licenses.`,
     `- KayKit Adventurers 1.0 at \`${REVISIONS.kaykitAdventurers}\` and KayKit Skeletons 1.0 at \`${REVISIONS.kaykitSkeletons}\`, by Kay Lousberg, CC0 1.0.`,
     '- Poly Haven models through the [Poly Haven API](https://polyhaven.com/our-api), CC0 1.0 ([license](https://polyhaven.com/license)).',
@@ -425,33 +460,38 @@ function assetsMarkdown(entries) {
   return lines.join('\n');
 }
 
-await mkdir(OUT, { recursive: true });
-const selected = only.length ? MODELS.filter((model) => only.some((word) => model.id.includes(word))) : MODELS;
-if (new Set(MODELS.map((model) => model.id)).size !== MODELS.length) throw new Error('duplicate model ids');
-const rebuilt = await pool(selected, 4, build);
-let entries = rebuilt;
-if (only.length) {
-  // A partial build keeps the other models' entries from the last full one.
-  const previous = JSON.parse(await readFile(path.join(OUT, 'catalog.json'), 'utf8').catch(() => 'null'));
-  const byId = new Map((previous?.models ?? []).map((entry) => [entry.id, entry]));
-  for (const entry of rebuilt) byId.set(entry.id, entry);
-  const missing = MODELS.filter((model) => !byId.has(model.id)).map((model) => model.id);
-  if (missing.length) throw new Error(`build every model once before a partial build; missing ${missing.join(', ')}`);
-  entries = MODELS.map((model) => byId.get(model.id));
-} else {
-  const kept = new Set(MODELS.map((model) => `${model.id}.glb`));
-  for (const file of await readdir(OUT)) {
-    if (file.endsWith('.glb') && !kept.has(file)) await unlink(path.join(OUT, file));
+async function main() {
+  const only = args.filter((arg) => !arg.startsWith('--'));
+  await mkdir(OUT, { recursive: true });
+  const selected = only.length ? MODELS.filter((model) => only.some((word) => model.id.includes(word))) : MODELS;
+  if (new Set(MODELS.map((model) => model.id)).size !== MODELS.length) throw new Error('duplicate model ids');
+  const rebuilt = await pool(selected, 4, build);
+  let entries = rebuilt;
+  if (only.length) {
+    // A partial build keeps the other models' entries from the last full one.
+    const previous = JSON.parse(await readFile(path.join(OUT, 'catalog.json'), 'utf8').catch(() => 'null'));
+    const byId = new Map((previous?.models ?? []).map((entry) => [entry.id, entry]));
+    for (const entry of rebuilt) byId.set(entry.id, entry);
+    const missing = MODELS.filter((model) => !byId.has(model.id)).map((model) => model.id);
+    if (missing.length) throw new Error(`build every model once before a partial build; missing ${missing.join(', ')}`);
+    entries = MODELS.map((model) => byId.get(model.id));
+  } else {
+    const kept = new Set(MODELS.map((model) => `${model.id}.glb`));
+    for (const file of await readdir(OUT)) {
+      if (file.endsWith('.glb') && !kept.has(file)) await unlink(path.join(OUT, file));
+    }
   }
+  const catalog = {
+    schema: 1,
+    categories: CATEGORIES.map(({ id, en, zh }) => ({ id, title: { en, 'zh-CN': zh } })),
+    models: entries,
+  };
+  await writeFile(path.join(OUT, 'catalog.json'), `${JSON.stringify(catalog, null, 2)}\n`);
+  await writeFile(path.join(ROOT, 'ASSETS.md'), assetsMarkdown(entries));
+  const total = entries.reduce((sum, entry) => sum + entry.stats.bytes, 0);
+  console.log(`${entries.length} models, ${(total / 1048576).toFixed(1)} MiB`);
+  const sorted = Object.fromEntries(Object.entries(lock).sort(([a], [b]) => a.localeCompare(b)));
+  await writeFile(LOCK, `${JSON.stringify(sorted, null, 2)}\n`);
 }
-const catalog = {
-  schema: 1,
-  categories: CATEGORIES.map(({ id, en, zh }) => ({ id, title: { en, 'zh-CN': zh } })),
-  models: entries,
-};
-await writeFile(path.join(OUT, 'catalog.json'), `${JSON.stringify(catalog, null, 2)}\n`);
-await writeFile(path.join(ROOT, 'ASSETS.md'), assetsMarkdown(entries));
-const total = entries.reduce((sum, entry) => sum + entry.stats.bytes, 0);
-console.log(`${entries.length} models, ${(total / 1048576).toFixed(1)} MiB`);
-const sorted = Object.fromEntries(Object.entries(lock).sort(([a], [b]) => a.localeCompare(b)));
-await writeFile(LOCK, `${JSON.stringify(sorted, null, 2)}\n`);
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
