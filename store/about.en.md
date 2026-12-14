@@ -1,12 +1,13 @@
-Pick an exhibit and take it for a spin. Start with the flight helmet and zoom in on the goggles, then visit the fox and use Select to cycle through its animations. The gallery holds 67 models in seven categories.
+Pick an exhibit and take it for a spin. Start with the flight helmet and zoom in on the goggles, then visit the fox and use Select to cycle through its animations. The gallery holds 77 models in eight categories.
 
-In Characters, press L or R to compare Shared Head with Ribbon. The two share the same face. Look at how much changes with the hair, eyes and glasses. You'll also find Wind Courier, Minnow and Skipper from Windbell Isle here, and Whale Wing under Gadgets.
+In Characters, press L or R to compare Shared Head, Ribbon and four CityCart drivers. Blaze, Sprout, Aya and Rin share one face. See how the hair and racing outfits change each driver's look. You'll also find Wind Courier, Minnow and Skipper from Windbell Isle here, and Whale Wing under Gadgets.
 
 ## What's inside
 
-- **Characters**: KayKit's knight, mage, barbarian and rogue, and two skeletons, each with idle, walk, run, attack and other animations.
-- **Animals and toys**: the Khronos fox, Google's scanned dinosaurs, a shark, plush toys and a wooden sheep.
-- **Home, gadgets, food and art**: Poly Haven's photo-scanned furniture, cameras, clocks, fruit and sculpture, Khronos showcase models and NVIDIA's SimReady V8 engine, robotic arm and tools.
+- **Characters** include KayKit's knight, mage, barbarian, rogue and two skeletons. Try their walk, run and attack animations.
+- **Vehicles** include Kart Base and three CityCart variants. Rotate City Bike 199 to see the spokes and basket, then take a closer look at the pop-up headlights on Coupe 86.
+- **Animals and toys** include the Khronos fox, Google's scanned dinosaurs, a shark, plush toys and a wooden sheep.
+- **Home, gadgets, food and art** bring together Poly Haven's photo-scanned furniture, cameras, clocks, fruit and sculpture, Khronos showcase models and NVIDIA's SimReady V8 engine, robotic arm and tools.
 
 ## On the stage
 

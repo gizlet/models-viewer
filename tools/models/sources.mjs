@@ -3,7 +3,7 @@
 // sources, checks each license at the source and writes assets/models/.
 
 export const REVISIONS = {
-  gizlet: '79fdc12882b5897840ed5c2231e9ec7f8987ac4c',
+  gizlet: '63401a5032696ed123d14be6e3225900b6ed8de7',
   khronos: 'e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea',
   kaykitAdventurers: '672074b73ba276876a19e8816ecdc5241817ab47',
   kaykitSkeletons: '15b62b9bad122f72926c10fb14d622c73819fa54',
@@ -13,6 +13,7 @@ export const REVISIONS = {
 
 export const CATEGORIES = [
   { id: 'characters', en: 'Characters', zh: '角色' },
+  { id: 'vehicles', en: 'Vehicles', zh: '车辆' },
   { id: 'animals', en: 'Animals', zh: '动物' },
   { id: 'toys', en: 'Toys', zh: '玩具' },
   { id: 'home', en: 'Home', zh: '家居' },
@@ -23,9 +24,11 @@ export const CATEGORIES = [
 
 const ADVENTURER_ANIMS = ['Idle', 'Walking_A', 'Running_A', 'Jump_Full_Short', 'Cheer', 'Dodge_Forward', 'Death_A'];
 
-const WINDBELL_PEOPLE = { contributors: ['VRoid Project / pixiv'] };
+const VROID = { contributors: ['VRoid Project / pixiv'] };
+const PORTRAIT = { ...VROID, portrait: true };
+const VEHICLE = { folder: 'vehicles', category: 'vehicles' };
 
-function gizlet(id, en, zh, { folder = 'characters', category = 'characters', contributors = [] } = {}) {
+function gizlet(id, en, zh, { folder = 'characters', category = 'characters', contributors = [], portrait } = {}) {
   const raw = `https://raw.githubusercontent.com/gizlet/models/${REVISIONS.gizlet}`;
   const glb = `${folder}/${id}/model.glb`;
   return {
@@ -33,6 +36,7 @@ function gizlet(id, en, zh, { folder = 'characters', category = 'characters', co
     en,
     zh,
     category,
+    portrait,
     source: { kind: 'glb', url: `${raw}/${glb}`, glb },
     license: { kind: 'gizlet', url: `${raw}/LICENSE`, catalog: `${raw}/catalog.json`, authors: ['Gizlet', ...contributors] },
     page: `https://github.com/gizlet/models/tree/${REVISIONS.gizlet}/${folder}/${id}`,
@@ -153,11 +157,22 @@ export const MODELS = [
     anims: ['Idle', 'Skeletons_Awaken_Floor', 'Walking_D_Skeletons', 'Spellcasting', 'Spellcast_Summon', 'Cheer', 'Death_C_Skeletons'],
   }),
 
-  gizlet('shared-head', 'Shared Head', '通用头部白模'),
-  gizlet('ribbon', 'Ribbon', '缎带少女'),
-  gizlet('courier', 'Wind Courier', '听风旅人', WINDBELL_PEOPLE),
-  gizlet('minnow', 'Minnow', '小满', WINDBELL_PEOPLE),
-  gizlet('skipper', 'Skipper', '船长妈妈', WINDBELL_PEOPLE),
+  gizlet('shared-head', 'Shared Head', '通用头部白模', PORTRAIT),
+  gizlet('ribbon', 'Ribbon', '缎带少女', PORTRAIT),
+  gizlet('city-blaze', 'Blaze', '焰', PORTRAIT),
+  gizlet('city-sprout', 'Sprout', '小芽', PORTRAIT),
+  gizlet('city-aya', 'Aya', '绫', PORTRAIT),
+  gizlet('city-rin', 'Rin', '凛', PORTRAIT),
+  gizlet('courier', 'Wind Courier', '听风旅人', VROID),
+  gizlet('minnow', 'Minnow', '小满', VROID),
+  gizlet('skipper', 'Skipper', '船长妈妈', VROID),
+
+  gizlet('kart-base', 'Kart Base', '卡丁车白模', VEHICLE),
+  gizlet('kart-aurora', 'Aurora 02', '极光 02', VEHICLE),
+  gizlet('kart-gale', 'Gale', '疾风', VEHICLE),
+  gizlet('kart-blaze', 'Blaze GT', '赤焰', VEHICLE),
+  gizlet('city-bike', 'City Bike 199', '城市单车 199', VEHICLE),
+  gizlet('tofu-86', 'Coupe 86', '竞速轿跑 86', VEHICLE),
 
   khronos('Fox', 'Fox', '狐狸', 'animals'),
   khronos('BarramundiFish', 'Barramundi', '尖吻鲈', 'animals'),

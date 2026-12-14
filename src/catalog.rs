@@ -45,6 +45,9 @@ pub struct Model {
     pub id: String,
     pub title: Titles,
     pub category: String,
+    /// Busts and heads open near eye level for comparing facial features.
+    #[serde(default)]
+    pub portrait: bool,
     pub collection: String,
     pub authors: Vec<String>,
     pub licenses: Vec<String>,

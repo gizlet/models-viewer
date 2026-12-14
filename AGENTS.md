@@ -1,6 +1,6 @@
 # Models Viewer
 
-A 3D gallery of 67 open models for Gizlet handhelds, in Rust + raylib. Setup, controls, environment variables and key files are in [README.md](README.md).
+A 3D gallery of 77 open models for Gizlet handhelds, in Rust + raylib. Setup, controls, environment variables and key files are in [README.md](README.md).
 
 ## Commands
 
