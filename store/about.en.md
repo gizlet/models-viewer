@@ -1,4 +1,6 @@
-Pick an exhibit and take it for a spin. Start with the flight helmet and zoom in on the goggles, then visit the fox and use Select to cycle through its animations. The gallery holds 61 models in seven categories.
+Pick an exhibit and take it for a spin. Start with the flight helmet and zoom in on the goggles, then visit the fox and use Select to cycle through its animations. The gallery holds 67 models in seven categories.
+
+In Characters, press L or R to compare Shared Head with Ribbon. The two share the same face. Look at how much changes with the hair, eyes and glasses. You'll also find Wind Courier, Minnow and Skipper from Windbell Isle here, and Whale Wing under Gadgets.
 
 ## What's inside
 
@@ -14,4 +16,4 @@ Press X for the information panel: the authors, license and source of the model,
 
 ## Credits
 
-Models by Kay Lousberg (KayKit), the Khronos Group sample contributors, Poly Haven's artists, Google Research (Scanned Objects) and NVIDIA (SimReady, converted to glTF by codepawl). The full list of authors and changes is in the app and in the repository's `ASSETS.md`. Interface type: Inter, Space Grotesk and Noto Sans SC (SIL Open Font License). The app is open source under the MIT license.
+Models by Gizlet, VRoid Project / pixiv, Kay Lousberg (KayKit), the Khronos Group sample contributors, Poly Haven's artists, Google Research (Scanned Objects) and NVIDIA (SimReady, converted to glTF by codepawl). The full list of authors and changes is in the app and in the repository's `ASSETS.md`. Interface type: Inter, Space Grotesk and Noto Sans SC (SIL Open Font License). The app is open source under the MIT license.

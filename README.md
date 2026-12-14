@@ -1,6 +1,6 @@
 # Models Viewer · 模型展馆
 
-A pocket gallery of open 3D models for [Gizlet OS](https://github.com/gizlet/os) handhelds such as the R36S, written in Rust with raylib. It shows 61 models from Khronos, Poly Haven, KayKit, Google Research and NVIDIA, all CC0 or CC BY 4.0. You can browse them by category, then turn, zoom and animate each one on a lit stage and see who made it.
+A pocket gallery of open 3D models for [Gizlet OS](https://github.com/gizlet/os) handhelds such as the R36S, written in Rust with raylib. It shows 67 models from [Gizlet Models](https://github.com/gizlet/models), Khronos, Poly Haven, KayKit, Google Research and NVIDIA, all CC0 or CC BY 4.0. You can browse them by category, then turn, zoom and animate each one on a lit stage and see who made it.
 
 The Store ships it for Gizlet OS handhelds (`aarch64-unknown-linux-gnu`, `lite`) and, through the Gizlet Launchers for Windows and macOS, for Windows x64, macOS on Apple silicon and macOS on Intel (`full`).
 
@@ -23,6 +23,8 @@ The Store ships it for Gizlet OS handhelds (`aarch64-unknown-linux-gnu`, `lite`)
 
 ## Models and licenses
 
+In Characters, switch between Shared Head and Ribbon to compare the same face with different eyes, hair and glasses. Wind Courier, Minnow and Skipper are the full-body models from Windbell Isle. Find Whale Wing under Gadgets. [Gizlet Models](https://github.com/gizlet/models) includes editable Blender files for all six exhibits.
+
 Every model is CC0 1.0 or CC BY 4.0. [ASSETS.md](ASSETS.md) lists each one with its authors, source, license and the changes made for the handheld. The app shows the same credits on each model's information panel.
 
 [`tools/models/sources.mjs`](tools/models/sources.mjs) lists the models with their pinned source revisions. [`tools/models/build.mjs`](tools/models/build.mjs) downloads them, checks each license at its source, and records the SHA-256 of every download in `sources.lock.json`. It then writes the handheld copies to `assets/models/`. Each copy is a single GLB with textures of at most 512 px; static meshes are simplified to 16,000 triangles, and unused props and animations are removed. It also writes the app's `catalog.json` and `ASSETS.md`.
@@ -30,6 +32,7 @@ Every model is CC0 1.0 or CC BY 4.0. [ASSETS.md](ASSETS.md) lists each one with 
 ```sh
 cd tools/models
 npm ci
+node --test build.test.mjs
 npm run build                 # every model; `npm run build -- fox` for some
 ```
 
@@ -127,7 +130,7 @@ The handheld renderer draws the 3D stage at 480×360 on the 640×480 panel, then
 
 ### Performance on the R36S
 
-On the R36S's Mali-G31 (Panfrost, Mesa 25.0), rasterizing a model costs about the same per triangle whatever its shader or textures: with a flat single-colour shader the marble bust still took 57 ms of GPU time a frame at 640×480, and drawing half its triangles halved that. So the handheld simplifies models above 10,000 triangles as they load, with meshoptimizer's simplifier (through `meshopt-rs`), keeping texture seams and moving the surface by at most 1% of its size. Back faces are culled on closed, opaque surfaces even when their material is double-sided, as 41 of the 61 models' materials are. With fewer triangles drawn the shader does matter again: the full studio shader would take the garden gnome from 49 to 35 FPS.
+On the R36S's Mali-G31 (Panfrost, Mesa 25.0), rasterizing a model costs about the same per triangle whatever its shader or textures: with a flat single-colour shader the marble bust still took 57 ms of GPU time a frame at 640×480, and drawing half its triangles halved that. So the handheld simplifies models above 10,000 triangles as they load, with meshoptimizer's simplifier (through `meshopt-rs`), keeping texture seams and moving the surface by at most 1% of its size. Back faces are culled on closed, opaque surfaces even when their material is double-sided. With fewer triangles drawn the shader does matter again: the full studio shader would take the garden gnome from 49 to 35 FPS.
 
 The R36S kernel wakes sleeping threads only on its 4 ms timer tick, so a plain sleep stretched frames to about 24 ms. Frames are paced to a fixed schedule instead: the app sleeps until 4.5 ms before a frame is due and spins the rest.
 
