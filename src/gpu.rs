@@ -56,6 +56,16 @@ impl Style {
     fn code(self) -> f32 {
         self as i32 as f32
     }
+
+    // Clay, normals and wireframe draw opaque surfaces. Clip the empty parts
+    // of transparent textures so that eyelash and brow cards don't hide a face.
+    fn alpha_cutoff(self, alpha: Alpha, textured: bool) -> f32 {
+        match alpha {
+            Alpha::Mask(cutoff) => cutoff,
+            Alpha::Blend if textured && self != Style::Studio => 0.1,
+            _ => -1.0,
+        }
+    }
 }
 
 fn glsl_es() -> bool {
@@ -728,6 +738,10 @@ impl Model {
             for (k, p) in scene.meshes[mesh].iter().enumerate() {
                 let skin = skin.filter(|_| p.skinned());
                 let material = &scene.materials[p.material];
+                // Some expression layers are fully transparent in the resting pose.
+                if material.alpha == Alpha::Blend && material.base_color[3] == 0.0 && material.transmission == 0.0 {
+                    continue;
+                }
                 let closed = p.closed && material.alpha == Alpha::Opaque && !material.blended();
                 surface_triangles += p.triangles();
                 if scene.materials[p.material].casts_shadow() {
@@ -1166,10 +1180,11 @@ impl Renderer {
         for draw in draws.drain(..) {
             let part = &model.parts[draw.index];
             let material = &model.materials[part.material];
+            let cutoff = self.style.alpha_cutoff(material.alpha, material.base_tex.is_some());
             let (regular, skinned) = self
                 .surface_masked
                 .as_ref()
-                .filter(|_| matches!(material.alpha, Alpha::Mask(_)))
+                .filter(|_| cutoff >= 0.0)
                 .map_or((&self.surface, &self.surface_skinned), |(regular, skinned)| (regular, skinned));
             let program = if part.skin.is_some() { skinned } else { regular };
             if program.id != last_program {
@@ -1188,7 +1203,6 @@ impl Renderer {
                 program.bones(&model.palettes[s]);
             }
             let studio = self.style == Style::Studio;
-            let cutoff = if let Alpha::Mask(c) = material.alpha { c } else { -1.0 };
             program.vec4("baseColor", if studio { material.base_color } else { [1.0; 4] });
             program.vec3("emissiveColor", material.emissive);
             program.vec4(
@@ -1270,6 +1284,16 @@ impl Drop for Renderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn transparent_textures_keep_their_silhouette_outside_studio_mode() {
+        for style in Style::ALL {
+            assert_eq!(style.alpha_cutoff(Alpha::Mask(0.7), true), 0.7);
+            assert!(style.alpha_cutoff(Alpha::Blend, false) < 0.0);
+            assert!(style.alpha_cutoff(Alpha::Opaque, true) < 0.0);
+            assert_eq!(style.alpha_cutoff(Alpha::Blend, true) > 0.0, style != Style::Studio);
+        }
+    }
 
     #[test]
     fn shadow_pass_must_leave_room_for_the_surface_and_floor() {

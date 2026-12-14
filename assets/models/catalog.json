@@ -9,6 +9,13 @@
       }
     },
     {
+      "id": "vehicles",
+      "title": {
+        "en": "Vehicles",
+        "zh-CN": "车辆"
+      }
+    },
+    {
       "id": "animals",
       "title": {
         "en": "Animals",
@@ -321,30 +328,32 @@
         "zh-CN": "通用头部白模"
       },
       "category": "characters",
+      "portrait": true,
       "collection": "Gizlet Models",
       "authors": [
-        "Gizlet"
+        "Gizlet",
+        "VRoid Project / pixiv"
       ],
       "licenses": [
         "CC0-1.0"
       ],
-      "source": "https://github.com/gizlet/models/tree/79fdc12882b5897840ed5c2231e9ec7f8987ac4c/characters/shared-head",
+      "source": "https://github.com/gizlet/models/tree/63401a5032696ed123d14be6e3225900b6ed8de7/characters/shared-head",
       "changes": {
-        "en": "Repacked for the gallery.",
-        "zh-CN": "为展馆重新打包。"
+        "en": "Repacked for the gallery; baked the default expression; textures reduced from 1024 px to at most 512 px.",
+        "zh-CN": "为展馆重新打包；将默认表情烘焙到网格；贴图从 1024 像素缩小到不超过 512 像素。"
       },
       "stats": {
-        "triangles": 7024,
-        "vertices": 3859,
-        "materials": 5,
-        "textures": 0,
+        "triangles": 3384,
+        "vertices": 2503,
+        "materials": 9,
+        "textures": 5,
         "joints": 0,
         "animations": [],
-        "bytes": 139000,
+        "bytes": 204516,
         "size": [
-          0.431,
-          0.611,
-          0.389
+          0.165,
+          0.191,
+          0.188
         ]
       }
     },
@@ -355,30 +364,176 @@
         "zh-CN": "缎带少女"
       },
       "category": "characters",
+      "portrait": true,
       "collection": "Gizlet Models",
       "authors": [
-        "Gizlet"
+        "Gizlet",
+        "VRoid Project / pixiv"
       ],
       "licenses": [
         "CC0-1.0"
       ],
-      "source": "https://github.com/gizlet/models/tree/79fdc12882b5897840ed5c2231e9ec7f8987ac4c/characters/ribbon",
+      "source": "https://github.com/gizlet/models/tree/63401a5032696ed123d14be6e3225900b6ed8de7/characters/ribbon",
       "changes": {
-        "en": "Repacked for the gallery.",
-        "zh-CN": "为展馆重新打包。"
+        "en": "Repacked for the gallery; baked the default expression; textures reduced from 1024 px to at most 512 px.",
+        "zh-CN": "为展馆重新打包；将默认表情烘焙到网格；贴图从 1024 像素缩小到不超过 512 像素。"
       },
       "stats": {
-        "triangles": 13204,
-        "vertices": 7315,
-        "materials": 17,
-        "textures": 0,
+        "triangles": 15436,
+        "vertices": 9164,
+        "materials": 12,
+        "textures": 7,
         "joints": 0,
         "animations": [],
-        "bytes": 268620,
+        "bytes": 513372,
         "size": [
-          0.565,
-          0.694,
-          0.469
+          0.22,
+          0.295,
+          0.233
+        ]
+      }
+    },
+    {
+      "id": "city-blaze",
+      "title": {
+        "en": "Blaze",
+        "zh-CN": "焰"
+      },
+      "category": "characters",
+      "portrait": true,
+      "collection": "Gizlet Models",
+      "authors": [
+        "Gizlet",
+        "VRoid Project / pixiv"
+      ],
+      "licenses": [
+        "CC0-1.0"
+      ],
+      "source": "https://github.com/gizlet/models/tree/63401a5032696ed123d14be6e3225900b6ed8de7/characters/city-blaze",
+      "changes": {
+        "en": "Repacked for the gallery; baked the default expression; textures reduced from 1024 px to at most 512 px.",
+        "zh-CN": "为展馆重新打包；将默认表情烘焙到网格；贴图从 1024 像素缩小到不超过 512 像素。"
+      },
+      "stats": {
+        "triangles": 10800,
+        "vertices": 7166,
+        "materials": 12,
+        "textures": 7,
+        "joints": 0,
+        "animations": [],
+        "bytes": 555288,
+        "size": [
+          0.27,
+          0.389,
+          0.223
+        ]
+      }
+    },
+    {
+      "id": "city-sprout",
+      "title": {
+        "en": "Sprout",
+        "zh-CN": "小芽"
+      },
+      "category": "characters",
+      "portrait": true,
+      "collection": "Gizlet Models",
+      "authors": [
+        "Gizlet",
+        "VRoid Project / pixiv"
+      ],
+      "licenses": [
+        "CC0-1.0"
+      ],
+      "source": "https://github.com/gizlet/models/tree/63401a5032696ed123d14be6e3225900b6ed8de7/characters/city-sprout",
+      "changes": {
+        "en": "Repacked for the gallery; baked the default expression; textures reduced from 1024 px to at most 512 px.",
+        "zh-CN": "为展馆重新打包；将默认表情烘焙到网格；贴图从 1024 像素缩小到不超过 512 像素。"
+      },
+      "stats": {
+        "triangles": 9742,
+        "vertices": 6484,
+        "materials": 12,
+        "textures": 7,
+        "joints": 0,
+        "animations": [],
+        "bytes": 513872,
+        "size": [
+          0.231,
+          0.365,
+          0.217
+        ]
+      }
+    },
+    {
+      "id": "city-aya",
+      "title": {
+        "en": "Aya",
+        "zh-CN": "绫"
+      },
+      "category": "characters",
+      "portrait": true,
+      "collection": "Gizlet Models",
+      "authors": [
+        "Gizlet",
+        "VRoid Project / pixiv"
+      ],
+      "licenses": [
+        "CC0-1.0"
+      ],
+      "source": "https://github.com/gizlet/models/tree/63401a5032696ed123d14be6e3225900b6ed8de7/characters/city-aya",
+      "changes": {
+        "en": "Repacked for the gallery; baked the default expression; textures reduced from 1024 px to at most 512 px.",
+        "zh-CN": "为展馆重新打包；将默认表情烘焙到网格；贴图从 1024 像素缩小到不超过 512 像素。"
+      },
+      "stats": {
+        "triangles": 9890,
+        "vertices": 6577,
+        "materials": 12,
+        "textures": 7,
+        "joints": 0,
+        "animations": [],
+        "bytes": 519624,
+        "size": [
+          0.25,
+          0.36,
+          0.217
+        ]
+      }
+    },
+    {
+      "id": "city-rin",
+      "title": {
+        "en": "Rin",
+        "zh-CN": "凛"
+      },
+      "category": "characters",
+      "portrait": true,
+      "collection": "Gizlet Models",
+      "authors": [
+        "Gizlet",
+        "VRoid Project / pixiv"
+      ],
+      "licenses": [
+        "CC0-1.0"
+      ],
+      "source": "https://github.com/gizlet/models/tree/63401a5032696ed123d14be6e3225900b6ed8de7/characters/city-rin",
+      "changes": {
+        "en": "Repacked for the gallery; baked the default expression; textures reduced from 1024 px to at most 512 px.",
+        "zh-CN": "为展馆重新打包；将默认表情烘焙到网格；贴图从 1024 像素缩小到不超过 512 像素。"
+      },
+      "stats": {
+        "triangles": 10060,
+        "vertices": 6676,
+        "materials": 12,
+        "textures": 7,
+        "joints": 0,
+        "animations": [],
+        "bytes": 525456,
+        "size": [
+          0.263,
+          0.372,
+          0.228
         ]
       }
     },
@@ -397,14 +552,14 @@
       "licenses": [
         "CC0-1.0"
       ],
-      "source": "https://github.com/gizlet/models/tree/79fdc12882b5897840ed5c2231e9ec7f8987ac4c/characters/courier",
+      "source": "https://github.com/gizlet/models/tree/63401a5032696ed123d14be6e3225900b6ed8de7/characters/courier",
       "changes": {
         "en": "Repacked for the gallery; textures reduced from 2048 px to at most 512 px.",
         "zh-CN": "为展馆重新打包；贴图从 2048 像素缩小到不超过 512 像素。"
       },
       "stats": {
-        "triangles": 6500,
-        "vertices": 4043,
+        "triangles": 5952,
+        "vertices": 3796,
         "materials": 1,
         "textures": 1,
         "joints": 15,
@@ -418,11 +573,11 @@
           "Run",
           "Sea breeze"
         ],
-        "bytes": 371396,
+        "bytes": 349608,
         "size": [
           0.725,
-          1.485,
-          0.594
+          1.558,
+          0.638
         ]
       }
     },
@@ -441,21 +596,21 @@
       "licenses": [
         "CC0-1.0"
       ],
-      "source": "https://github.com/gizlet/models/tree/79fdc12882b5897840ed5c2231e9ec7f8987ac4c/characters/minnow",
+      "source": "https://github.com/gizlet/models/tree/63401a5032696ed123d14be6e3225900b6ed8de7/characters/minnow",
       "changes": {
         "en": "Repacked for the gallery; textures reduced from 1312 px to at most 512 px.",
         "zh-CN": "为展馆重新打包；贴图从 1312 像素缩小到不超过 512 像素。"
       },
       "stats": {
-        "triangles": 5212,
-        "vertices": 3319,
+        "triangles": 4752,
+        "vertices": 3128,
         "materials": 1,
         "textures": 1,
         "joints": 8,
         "animations": [
           "ControlsAction"
         ],
-        "bytes": 256760,
+        "bytes": 244072,
         "size": [
           0.692,
           1.294,
@@ -478,23 +633,227 @@
       "licenses": [
         "CC0-1.0"
       ],
-      "source": "https://github.com/gizlet/models/tree/79fdc12882b5897840ed5c2231e9ec7f8987ac4c/characters/skipper",
+      "source": "https://github.com/gizlet/models/tree/63401a5032696ed123d14be6e3225900b6ed8de7/characters/skipper",
       "changes": {
         "en": "Repacked for the gallery; textures reduced from 1402 px to at most 512 px.",
         "zh-CN": "为展馆重新打包；贴图从 1402 像素缩小到不超过 512 像素。"
       },
       "stats": {
-        "triangles": 4390,
-        "vertices": 2689,
+        "triangles": 4392,
+        "vertices": 2716,
         "materials": 1,
         "textures": 1,
         "joints": 15,
         "animations": [],
-        "bytes": 213264,
+        "bytes": 214680,
         "size": [
           0.797,
           1.93,
-          0.419
+          0.448
+        ]
+      }
+    },
+    {
+      "id": "kart-base",
+      "title": {
+        "en": "Kart Base",
+        "zh-CN": "卡丁车白模"
+      },
+      "category": "vehicles",
+      "collection": "Gizlet Models",
+      "authors": [
+        "Gizlet"
+      ],
+      "licenses": [
+        "CC0-1.0"
+      ],
+      "source": "https://github.com/gizlet/models/tree/63401a5032696ed123d14be6e3225900b6ed8de7/vehicles/kart-base",
+      "changes": {
+        "en": "Repacked for the gallery.",
+        "zh-CN": "为展馆重新打包。"
+      },
+      "stats": {
+        "triangles": 3956,
+        "vertices": 3544,
+        "materials": 1,
+        "textures": 0,
+        "joints": 0,
+        "animations": [],
+        "bytes": 109828,
+        "size": [
+          1.674,
+          0.847,
+          2.232
+        ]
+      }
+    },
+    {
+      "id": "kart-aurora",
+      "title": {
+        "en": "Aurora 02",
+        "zh-CN": "极光 02"
+      },
+      "category": "vehicles",
+      "collection": "Gizlet Models",
+      "authors": [
+        "Gizlet"
+      ],
+      "licenses": [
+        "CC0-1.0"
+      ],
+      "source": "https://github.com/gizlet/models/tree/63401a5032696ed123d14be6e3225900b6ed8de7/vehicles/kart-aurora",
+      "changes": {
+        "en": "Repacked for the gallery.",
+        "zh-CN": "为展馆重新打包。"
+      },
+      "stats": {
+        "triangles": 4236,
+        "vertices": 4258,
+        "materials": 8,
+        "textures": 0,
+        "joints": 0,
+        "animations": [],
+        "bytes": 134208,
+        "size": [
+          1.674,
+          1.008,
+          2.234
+        ]
+      }
+    },
+    {
+      "id": "kart-gale",
+      "title": {
+        "en": "Gale",
+        "zh-CN": "疾风"
+      },
+      "category": "vehicles",
+      "collection": "Gizlet Models",
+      "authors": [
+        "Gizlet"
+      ],
+      "licenses": [
+        "CC0-1.0"
+      ],
+      "source": "https://github.com/gizlet/models/tree/63401a5032696ed123d14be6e3225900b6ed8de7/vehicles/kart-gale",
+      "changes": {
+        "en": "Repacked for the gallery.",
+        "zh-CN": "为展馆重新打包。"
+      },
+      "stats": {
+        "triangles": 4690,
+        "vertices": 4342,
+        "materials": 9,
+        "textures": 0,
+        "joints": 0,
+        "animations": [],
+        "bytes": 139792,
+        "size": [
+          1.674,
+          0.847,
+          2.232
+        ]
+      }
+    },
+    {
+      "id": "kart-blaze",
+      "title": {
+        "en": "Blaze GT",
+        "zh-CN": "赤焰"
+      },
+      "category": "vehicles",
+      "collection": "Gizlet Models",
+      "authors": [
+        "Gizlet"
+      ],
+      "licenses": [
+        "CC0-1.0"
+      ],
+      "source": "https://github.com/gizlet/models/tree/63401a5032696ed123d14be6e3225900b6ed8de7/vehicles/kart-blaze",
+      "changes": {
+        "en": "Repacked for the gallery.",
+        "zh-CN": "为展馆重新打包。"
+      },
+      "stats": {
+        "triangles": 4562,
+        "vertices": 4748,
+        "materials": 9,
+        "textures": 0,
+        "joints": 0,
+        "animations": [],
+        "bytes": 148780,
+        "size": [
+          1.674,
+          1.06,
+          2.294
+        ]
+      }
+    },
+    {
+      "id": "city-bike",
+      "title": {
+        "en": "City Bike 199",
+        "zh-CN": "城市单车 199"
+      },
+      "category": "vehicles",
+      "collection": "Gizlet Models",
+      "authors": [
+        "Gizlet"
+      ],
+      "licenses": [
+        "CC0-1.0"
+      ],
+      "source": "https://github.com/gizlet/models/tree/63401a5032696ed123d14be6e3225900b6ed8de7/vehicles/city-bike",
+      "changes": {
+        "en": "Repacked for the gallery.",
+        "zh-CN": "为展馆重新打包。"
+      },
+      "stats": {
+        "triangles": 4558,
+        "vertices": 4662,
+        "materials": 13,
+        "textures": 1,
+        "joints": 0,
+        "animations": [],
+        "bytes": 159164,
+        "size": [
+          0.706,
+          1.398,
+          2.191
+        ]
+      }
+    },
+    {
+      "id": "tofu-86",
+      "title": {
+        "en": "Coupe 86",
+        "zh-CN": "竞速轿跑 86"
+      },
+      "category": "vehicles",
+      "collection": "Gizlet Models",
+      "authors": [
+        "Gizlet"
+      ],
+      "licenses": [
+        "CC0-1.0"
+      ],
+      "source": "https://github.com/gizlet/models/tree/63401a5032696ed123d14be6e3225900b6ed8de7/vehicles/tofu-86",
+      "changes": {
+        "en": "Repacked for the gallery.",
+        "zh-CN": "为展馆重新打包。"
+      },
+      "stats": {
+        "triangles": 5822,
+        "vertices": 6524,
+        "materials": 16,
+        "textures": 1,
+        "joints": 0,
+        "animations": [],
+        "bytes": 212852,
+        "size": [
+          1.544,
+          1.071,
+          2.256
         ]
       }
     },
@@ -1825,7 +2184,7 @@
       "licenses": [
         "CC0-1.0"
       ],
-      "source": "https://github.com/gizlet/models/tree/79fdc12882b5897840ed5c2231e9ec7f8987ac4c/props/wing",
+      "source": "https://github.com/gizlet/models/tree/63401a5032696ed123d14be6e3225900b6ed8de7/props/wing",
       "changes": {
         "en": "Repacked for the gallery.",
         "zh-CN": "为展馆重新打包。"

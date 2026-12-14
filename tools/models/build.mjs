@@ -6,6 +6,7 @@
 //
 //   npm run build                 build everything, checking sources.lock.json
 //   npm run build -- --update     accept changed downloads and rewrite the lock
+//   npm run build -- --gizlet     refresh the pinned Gizlet collection only
 //   npm run build -- fox knight   build only the ids containing these words
 
 import { createHash } from 'node:crypto';
@@ -13,6 +14,7 @@ import { mkdir, mkdtemp, readdir, readFile, unlink, writeFile } from 'node:fs/pr
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import {
@@ -302,6 +304,48 @@ function rotateZUp(doc) {
   }
 }
 
+// The viewer doesn't animate morphs. Bake the authored expression before welding
+// vertices and drop sparse, often empty deltas the Rust glTF importer rejects.
+function bakePortrait(root, id) {
+  const meshes = root.listMeshes().filter((mesh) => mesh.listPrimitives().some((p) => p.listTargets().length));
+  if (!meshes.length) return false;
+  const animated = root.listAnimations().some((clip) => clip.listChannels().some((c) => c.getTargetPath() === 'weights'));
+  if (animated) throw new Error(`${id}: cannot bake animated expressions into a static portrait`);
+  for (const mesh of meshes) {
+    const nodes = root.listNodes().filter((node) => node.getMesh() === mesh);
+    const pose = (node) => node?.getWeights().length ? node.getWeights() : mesh.getWeights();
+    const weights = pose(nodes[0]);
+    if (nodes.some((node) => !isDeepStrictEqual(pose(node), weights))) {
+      throw new Error(`${id}: different expressions share the same mesh`);
+    }
+    for (const p of mesh.listPrimitives()) {
+      const targets = p.listTargets();
+      for (const semantic of ['POSITION', 'NORMAL']) {
+        const base = p.getAttribute(semantic);
+        const deltas = targets.map((target, i) => weights[i] && target.getAttribute(semantic)?.getArray());
+        if (!base || !deltas.some(Boolean)) continue;
+        const data = base.getArray().slice();
+        for (const [i, delta] of deltas.entries()) {
+          if (!delta) continue;
+          for (let j = 0; j < data.length; j++) data[j] += weights[i] * delta[j];
+        }
+        if (semantic === 'NORMAL') {
+          for (let j = 0; j < data.length; j += 3) {
+            const length = Math.hypot(data[j], data[j + 1], data[j + 2]) || 1;
+            for (let k = j; k < j + 3; k++) data[k] /= length;
+          }
+        }
+        p.setAttribute(semantic, base.clone().setArray(data).setSparse(false));
+      }
+      for (const target of targets) p.removeTarget(target);
+    }
+    for (const node of nodes) node.setWeights([]);
+    const { targetNames, ...extras } = mesh.getExtras();
+    mesh.setWeights([]).setExtras(extras);
+  }
+  return true;
+}
+
 export async function prepare(model, doc) {
   const notes = [];
   const root = doc.getRoot();
@@ -331,6 +375,9 @@ export async function prepare(model, doc) {
   const used = root.listExtensionsUsed().map((ext) => ext.extensionName);
   if (used.includes('KHR_texture_basisu')) throw new Error(`${model.id}: KTX2 textures cannot be read on the handheld`);
   await doc.transform(uninstance(), dequantize());
+  if (model.portrait && bakePortrait(root, model.id)) {
+    notes.push(['baked the default expression', '将默认表情烘焙到网格']);
+  }
   if (used.includes('KHR_materials_pbrSpecularGlossiness')) await doc.transform(metalRough());
   const keepAttributes = used.includes('KHR_materials_unlit');
   await doc.transform(dedup(), prune({ keepAttributes }), weld());
@@ -397,6 +444,7 @@ async function build(model) {
     id: model.id,
     title: { en: model.en, 'zh-CN': model.zh },
     category: model.category,
+    portrait: model.portrait,
     collection: model.collection,
     authors: credit.authors,
     licenses: credit.licenses,
@@ -462,12 +510,16 @@ function assetsMarkdown(entries) {
 
 async function main() {
   const only = args.filter((arg) => !arg.startsWith('--'));
+  const gizletOnly = args.includes('--gizlet');
+  if (gizletOnly && only.length) throw new Error('use --gizlet or individual model IDs');
   await mkdir(OUT, { recursive: true });
-  const selected = only.length ? MODELS.filter((model) => only.some((word) => model.id.includes(word))) : MODELS;
+  const selected = MODELS.filter((model) => gizletOnly
+    ? model.license.kind === 'gizlet'
+    : !only.length || only.some((word) => model.id.includes(word)));
   if (new Set(MODELS.map((model) => model.id)).size !== MODELS.length) throw new Error('duplicate model ids');
   const rebuilt = await pool(selected, 4, build);
   let entries = rebuilt;
-  if (only.length) {
+  if (gizletOnly || only.length) {
     // A partial build keeps the other models' entries from the last full one.
     const previous = JSON.parse(await readFile(path.join(OUT, 'catalog.json'), 'utf8').catch(() => 'null'));
     const byId = new Map((previous?.models ?? []).map((entry) => [entry.id, entry]));
@@ -490,6 +542,14 @@ async function main() {
   await writeFile(path.join(ROOT, 'ASSETS.md'), assetsMarkdown(entries));
   const total = entries.reduce((sum, entry) => sum + entry.stats.bytes, 0);
   console.log(`${entries.length} models, ${(total / 1048576).toFixed(1)} MiB`);
+  if (!only.length) {
+    // The complete Gizlet collection was rebuilt, so no old pins are in use.
+    const urls = new Set(selected.filter((model) => model.license.kind === 'gizlet')
+      .flatMap(({ source, license }) => [source.url, license.url, license.catalog]));
+    for (const url of Object.keys(lock)) {
+      if (url.startsWith('https://raw.githubusercontent.com/gizlet/models/') && !urls.has(url)) delete lock[url];
+    }
+  }
   const sorted = Object.fromEntries(Object.entries(lock).sort(([a], [b]) => a.localeCompare(b)));
   await writeFile(LOCK, `${JSON.stringify(sorted, null, 2)}\n`);
 }

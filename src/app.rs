@@ -234,11 +234,12 @@ impl Viewer {
     }
 
     /// Back to the starting view, turning the short way round.
-    pub fn reset_view(&mut self) {
-        let turns = ((self.spin - DEFAULT_SPIN) / std::f32::consts::TAU).round();
-        self.spin_goal = DEFAULT_SPIN + turns * std::f32::consts::TAU;
-        self.pitch_goal = DEFAULT_PITCH;
-        self.zoom_goal = 1.0;
+    fn reset_view(&mut self, portrait: bool) {
+        let (spin, pitch, zoom) = if portrait { (-0.21, 0.0, 0.88) } else { (DEFAULT_SPIN, DEFAULT_PITCH, 1.0) };
+        let turns = ((self.spin - spin) / std::f32::consts::TAU).round();
+        self.spin_goal = spin + turns * std::f32::consts::TAU;
+        self.pitch_goal = pitch;
+        self.zoom_goal = zoom;
         self.idle = 0.0;
     }
 
@@ -432,7 +433,10 @@ impl App {
         let Some(index) = self.enter_viewer(focus, 0.0) else { return };
         match loader::load(&self.path(index), self.budget) {
             Ok(scene) => self.show(index, scene),
-            Err(e) => self.viewer.error = Some(e),
+            Err(e) => {
+                eprintln!("modelsviewer: {e}");
+                std::process::exit(1);
+            }
         }
     }
 
@@ -444,13 +448,10 @@ impl App {
         self.hitch = true;
         let v = &mut self.viewer;
         v.shown = Some(shown);
+        v.reset_view(self.catalog.models[index].portrait);
         // It turns as if it rolled in.
-        v.spin = DEFAULT_SPIN + if from > 0.0 { 0.9 } else { -0.9 };
-        v.spin_goal = DEFAULT_SPIN;
-        v.pitch_goal = DEFAULT_PITCH;
+        v.spin = v.spin_goal + if from > 0.0 { 0.9 } else { -0.9 };
         v.zoom = 1.18;
-        v.zoom_goal = 1.0;
-        v.idle = 0.0;
         v.exit = 0.0;
         v.away = 0.0;
         v.spinner = 0.0;
@@ -656,7 +657,7 @@ impl App {
             self.next_clip();
         }
         if c.pressed(Button::Start) {
-            self.viewer.reset_view();
+            self.viewer.reset_view(self.catalog.models[self.viewer.index].portrait);
         }
         let v = &mut self.viewer;
         let (tx, ty) = c.turn();
@@ -1300,6 +1301,19 @@ pub fn pretty_clip(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn portraits_reset_near_eye_level_and_other_models_keep_their_stage_view() {
+        let mut viewer = Viewer::new();
+        viewer.spin += std::f32::consts::TAU;
+        viewer.reset_view(true);
+        assert!((viewer.spin_goal - viewer.spin).abs() < std::f32::consts::PI);
+        assert!(viewer.pitch_goal.abs() < 0.1 && viewer.zoom_goal < 1.0);
+        viewer.reset_view(false);
+        assert_eq!(viewer.spin_goal, viewer.spin);
+        assert_eq!(viewer.pitch_goal, DEFAULT_PITCH);
+        assert_eq!(viewer.zoom_goal, 1.0);
+    }
 
     #[test]
     fn grid_moves_stay_inside() {

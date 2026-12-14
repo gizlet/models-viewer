@@ -1,6 +1,6 @@
 # Models Viewer · 模型展馆
 
-A pocket gallery of open 3D models for [Gizlet OS](https://github.com/gizlet/os) handhelds such as the R36S, written in Rust with raylib. It shows 67 models from [Gizlet Models](https://github.com/gizlet/models), Khronos, Poly Haven, KayKit, Google Research and NVIDIA, all CC0 or CC BY 4.0. You can browse them by category, then turn, zoom and animate each one on a lit stage and see who made it.
+A pocket gallery of open 3D models for [Gizlet OS](https://github.com/gizlet/os) handhelds such as the R36S, written in Rust with raylib. It shows 77 models from [Gizlet Models](https://github.com/gizlet/models), Khronos, Poly Haven, KayKit, Google Research and NVIDIA, all CC0 or CC BY 4.0. You can browse them by category, then turn, zoom and animate each one on a lit stage and see who made it.
 
 The Store ships it for Gizlet OS handhelds (`aarch64-unknown-linux-gnu`, `lite`) and, through the Gizlet Launchers for Windows and macOS, for Windows x64, macOS on Apple silicon and macOS on Intel (`full`).
 
@@ -14,7 +14,7 @@ The Store ships it for Gizlet OS handhelds (`aarch64-unknown-linux-gnu`, `lite`)
 
 | | |
 | --- | --- |
-| Gallery | Seven categories, from characters and animals to food and art. Every card shows a picture rendered by the app itself |
+| Gallery | Eight categories, from characters and vehicles to food and art. Every card shows a picture rendered by the app itself |
 | Stage | A key, fill and rim light that follow the camera, a sky-to-floor ambient, a studio reflection, filmic tone mapping and the model's shadow on a floor that fades into the backdrop |
 | Styles | Studio, clay, wireframe and normals |
 | Animation | glTF skins and clips play on the GPU, with a short cross-fade between clips |
@@ -23,7 +23,9 @@ The Store ships it for Gizlet OS handhelds (`aarch64-unknown-linux-gnu`, `lite`)
 
 ## Models and licenses
 
-In Characters, switch between Shared Head and Ribbon to compare the same face with different eyes, hair and glasses. Wind Courier, Minnow and Skipper are the full-body models from Windbell Isle. Find Whale Wing under Gadgets. [Gizlet Models](https://github.com/gizlet/models) includes editable Blender files for all six exhibits.
+In Characters, use L and R to compare Shared Head, Ribbon and the four CityCart drivers at eye level. All six portraits use the same VRoid face. The gallery shows the default expression. [Gizlet Models](https://github.com/gizlet/models) includes the editable Blender files and the expression controls for Shared Head. Wind Courier, Minnow and Skipper from Windbell Isle appear in Characters, and Whale Wing appears in Gadgets.
+
+In Vehicles, start with Kart Base and compare the body kits on Aurora 02, Gale and Blaze GT. Turn City Bike 199 to see the spokes and front basket, then try the wireframe view on Coupe 86.
 
 Every model is CC0 1.0 or CC BY 4.0. [ASSETS.md](ASSETS.md) lists each one with its authors, source, license and the changes made for the handheld. The app shows the same credits on each model's information panel.
 
@@ -33,7 +35,10 @@ Every model is CC0 1.0 or CC BY 4.0. [ASSETS.md](ASSETS.md) lists each one with 
 cd tools/models
 npm ci
 node --test build.test.mjs
-npm run build                 # every model; `npm run build -- fox` for some
+npm run build                 # every model
+npm run build -- fox          # models with "fox" in their IDs
+npm run build -- --gizlet     # only Gizlet Models, after changing its pinned revision
+cd ../..
 ```
 
 Then refresh the card pictures:
@@ -118,11 +123,11 @@ On the device the app links Gizlet runtime 1's `libraylib.so.600`, built for DRM
 
 ```sh
 GIZLET_RAYLIB_LIB=/path/to/folder/with/libraylib.so ./scripts/dev.sh package
-scp dist/io.gizlet.modelsviewer-0.4.3-aarch64-unknown-linux-gnu-lite.gzl root@DEVICE:/tmp/
-ssh root@DEVICE 'gizlet install /tmp/io.gizlet.modelsviewer-0.4.3-aarch64-unknown-linux-gnu-lite.gzl'
+scp dist/io.gizlet.modelsviewer-0.4.4-aarch64-unknown-linux-gnu-lite.gzl root@DEVICE:/tmp/
+ssh root@DEVICE 'gizlet install /tmp/io.gizlet.modelsviewer-0.4.4-aarch64-unknown-linux-gnu-lite.gzl'
 ```
 
-The package is about 21 MB: the app is 1.8 MB, and the models and their pictures make up the rest. Models are read and decoded on a worker thread, so the interface keeps moving while one loads. Only one model is held in memory at a time.
+The handheld package is about 24 MB. The executable takes 2.1 MB, with most of the remaining space used by models and their pictures. Models are read and decoded on a worker thread, so the interface keeps moving while one loads. Only one model is held in memory at a time.
 
 The stage submits at most 37,000 triangles per frame, including the floor and shadow, leaving room for the 2D interface under the 40,000-triangle limit. Projected shadows update at up to 16 FPS and are reused between updates. Models too dense for a projected shadow use a soft contact shadow and keep their full surface detail. On multicore systems a worker prepares model transforms and sorts transparent parts while the main thread draws the shadow and interface and submits GPU commands.
 
