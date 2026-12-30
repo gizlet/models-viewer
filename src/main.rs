@@ -182,7 +182,7 @@ fn main() {
         // raylib's one batch buffer is rewritten at every flush; on Panfrost
         // rewriting a buffer the frame still uses stalls the CPU. Several in
         // rotation keep each flush on a fresh one (see The Little Prince).
-        let batch = Box::leak(Box::new(ffi::rlLoadRenderBatch(16, 4096)));
+        let batch = Box::leak(Box::new(rayui::paint::load_render_batch(16, 4096)));
         ffi::rlSetRenderBatchActive(batch);
         ffi::SetExitKey(0);
         if !KMS {
